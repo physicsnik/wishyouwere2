@@ -1,0 +1,32 @@
+# Gradle files
+.gradle/
+build/
+app/build/
+
+# Local configuration files
+local.properties
+
+# Android Studio / IntelliJ IDEA files
+.idea/workspace.xml
+.idea/caches/
+.idea/shelf/
+.idea/navTree.xml
+.idea/assetWizardSettings.xml
+.idea/appInsightsSettings.xml
+*.iml
+
+# OS generated files
+.DS_Store
+Thumbs.db
+
+# Android SDK & build artifacts
+*.apk
+*.aar
+*.aab
+captures/
+.externalNativeBuild
+.cxx/
+
+# Firebase CLI debug logs
+*-debug.log
+

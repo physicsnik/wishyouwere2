@@ -1,0 +1,140 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Cloud-synced traveler profile, preferences, streaks, streak freezes, and favorites.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Firebase Auth UID of the owner." },
+        "travelerName": { "type": "string", "description": "Passport holder display name (1..40 chars)." },
+        "passportNumber": { "type": "string", "description": "Generated passport serial number." },
+        "streakFreezes": { "type": "integer", "description": "Available streak freeze shields (0..10)." },
+        "bonusTriviaPoints": { "type": "integer", "description": "Cumulative bonus points from Postcard Secrets trivia." },
+        "favoriteCardIds": { "type": "array", "description": "Starred postcard IDs." },
+        "cartoonStreakCount": { "type": "integer", "description": "Current daily streak in Cartoon mode." },
+        "cartoonLastCompletedDate": { "type": "string", "description": "ISO date of last completed Cartoon daily issue." },
+        "wikimediaStreakCount": { "type": "integer", "description": "Current daily streak in Wikimedia Real Photos mode." },
+        "wikimediaLastCompletedDate": { "type": "string", "description": "ISO date of last completed Wikimedia daily issue." },
+        "useMiles": { "type": "boolean", "description": "True for miles, false for kilometers." },
+        "soundEnabled": { "type": "boolean", "description": "Whether sound effects are enabled." },
+        "themeStyleKey": { "type": "string", "description": "Selected AppThemeStyle key." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp written with FieldValue.serverTimestamp()." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp written with FieldValue.serverTimestamp()." }
+      },
+      "required": [
+        "userId",
+        "travelerName",
+        "passportNumber",
+        "streakFreezes",
+        "bonusTriviaPoints",
+        "favoriteCardIds",
+        "cartoonStreakCount",
+        "wikimediaStreakCount",
+        "useMiles",
+        "soundEnabled",
+        "themeStyleKey",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "UserStamp": {
+      "title": "UserStamp",
+      "description": "Best stamped postcard record for a user and mode.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Owner Firebase Auth UID." },
+        "cardId": { "type": "string", "description": "Postcard catalog identifier." },
+        "modeKey": { "type": "string", "enum": ["cartoon", "wikimedia"] },
+        "bestScore": { "type": "integer", "description": "Highest score achieved on this postcard." },
+        "bestDistanceKm": { "type": "number", "description": "Closest pin distance in kilometers." },
+        "lastPlayedDate": { "type": "string", "description": "ISO date last stamped." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp written with FieldValue.serverTimestamp()." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp written with FieldValue.serverTimestamp()." }
+      },
+      "required": [
+        "userId",
+        "cardId",
+        "modeKey",
+        "bestScore",
+        "bestDistanceKm",
+        "lastPlayedDate",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "OnlineRoomDoc": {
+      "title": "OnlineRoomDoc",
+      "description": "Real-time multiplayer PIN room with bounded players map (up to 8 players).",
+      "type": "object",
+      "properties": {
+        "hostId": { "type": "string", "description": "Firebase Auth UID of the room host." },
+        "modeKey": { "type": "string", "enum": ["cartoon", "wikimedia"] },
+        "seedCode": { "type": "string", "description": "Deterministic 6-char deck seed shared by all room players." },
+        "status": { "type": "string", "enum": ["LOBBY", "PLAYING", "FINISHED"] },
+        "memberUids": { "type": "array", "description": "Bounded list of joined player UIDs (1..8)." },
+        "players": { "type": "object", "description": "Map keyed by player UID holding playerName, hostRole, ready, finished, cardsCompleted, totalScore, avgDistanceKm." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp written with FieldValue.serverTimestamp()." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp written with FieldValue.serverTimestamp()." }
+      },
+      "required": [
+        "hostId",
+        "modeKey",
+        "seedCode",
+        "status",
+        "memberUids",
+        "players",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "DailyLeaderboardEntry": {
+      "title": "DailyLeaderboardEntry",
+      "description": "Public daily issue score entry for an authenticated player.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Firebase Auth UID of the player." },
+        "boardKey": { "type": "string", "description": "Composite key <dateIso>_<modeKey>." },
+        "displayName": { "type": "string", "description": "Public traveler display name (no email or PII)." },
+        "modeKey": { "type": "string", "enum": ["cartoon", "wikimedia"] },
+        "issueNumber": { "type": "integer", "description": "Daily issue number." },
+        "dateIso": { "type": "string", "description": "ISO date string for the daily issue." },
+        "totalScore": { "type": "integer", "description": "Total issue score." },
+        "avgDistanceKm": { "type": "number", "description": "Average pin distance error in km." },
+        "visibility": { "type": "string", "enum": ["public"] },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp written with FieldValue.serverTimestamp()." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp written with FieldValue.serverTimestamp()." }
+      },
+      "required": [
+        "userId",
+        "boardKey",
+        "displayName",
+        "modeKey",
+        "issueNumber",
+        "dateIso",
+        "totalScore",
+        "avgDistanceKm",
+        "visibility",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private user cloud backup profile and streak freeze state."
+    },
+    "/users/{userId}/stamps/{stampId}": {
+      "schema": { "$ref": "#/entities/UserStamp" },
+      "description": "Private user stamped postcard collection records."
+    },
+    "/rooms/{roomCode}": {
+      "schema": { "$ref": "#/entities/OnlineRoomDoc" },
+      "description": "Real-time 4-digit PIN multiplayer room state."
+    },
+    "/daily_leaderboards/{boardKey}/entries/{userId}": {
+      "schema": { "$ref": "#/entities/DailyLeaderboardEntry" },
+      "description": "Daily issue leaderboard entries visible to authenticated players."
+    }
+  }
+}

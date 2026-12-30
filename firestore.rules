@@ -1,0 +1,285 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidUserProfile(data, userId) {
+      return data.keys().hasAll([
+               'userId', 'travelerName', 'passportNumber', 'streakFreezes',
+               'bonusTriviaPoints', 'favoriteCardIds', 'cartoonStreakCount',
+               'wikimediaStreakCount', 'useMiles', 'soundEnabled', 'themeStyleKey',
+               'createdAt', 'updatedAt'
+             ]) &&
+             data.keys().hasOnly([
+               'userId', 'travelerName', 'passportNumber', 'streakFreezes',
+               'bonusTriviaPoints', 'favoriteCardIds', 'cartoonStreakCount',
+               'cartoonLastCompletedDate', 'wikimediaStreakCount',
+               'wikimediaLastCompletedDate', 'useMiles', 'soundEnabled',
+               'themeStyleKey', 'createdAt', 'updatedAt'
+             ]) &&
+             data.userId is string && data.userId == userId && data.userId.size() <= 128 &&
+             data.travelerName is string && data.travelerName.size() >= 1 && data.travelerName.size() <= 40 &&
+             data.passportNumber is string && data.passportNumber.size() >= 1 && data.passportNumber.size() <= 32 &&
+             data.streakFreezes is int && data.streakFreezes >= 0 && data.streakFreezes <= 10 &&
+             data.bonusTriviaPoints is int && data.bonusTriviaPoints >= 0 && data.bonusTriviaPoints <= 1000000 &&
+             data.favoriteCardIds is list && data.favoriteCardIds.size() <= 400 &&
+             (data.favoriteCardIds.size() == 0 || data.favoriteCardIds[0] is string) &&
+             data.cartoonStreakCount is int && data.cartoonStreakCount >= 0 && data.cartoonStreakCount <= 10000 &&
+             (!('cartoonLastCompletedDate' in data) || data.cartoonLastCompletedDate == null ||
+               (data.cartoonLastCompletedDate is string && data.cartoonLastCompletedDate.size() <= 20)) &&
+             data.wikimediaStreakCount is int && data.wikimediaStreakCount >= 0 && data.wikimediaStreakCount <= 10000 &&
+             (!('wikimediaLastCompletedDate' in data) || data.wikimediaLastCompletedDate == null ||
+               (data.wikimediaLastCompletedDate is string && data.wikimediaLastCompletedDate.size() <= 20)) &&
+             data.useMiles is bool &&
+             data.soundEnabled is bool &&
+             data.themeStyleKey is string && data.themeStyleKey.size() >= 1 && data.themeStyleKey.size() <= 32 &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidUserStamp(data, userId) {
+      return data.keys().hasAll([
+               'userId', 'cardId', 'modeKey', 'bestScore', 'bestDistanceKm',
+               'lastPlayedDate', 'createdAt', 'updatedAt'
+             ]) &&
+             data.keys().hasOnly([
+               'userId', 'cardId', 'modeKey', 'bestScore', 'bestDistanceKm',
+               'lastPlayedDate', 'createdAt', 'updatedAt'
+             ]) &&
+             data.userId is string && data.userId == userId && data.userId.size() <= 128 &&
+             data.cardId is string && data.cardId.size() >= 1 && data.cardId.size() <= 80 &&
+             data.modeKey is string && (data.modeKey == 'cartoon' || data.modeKey == 'wikimedia') &&
+             data.bestScore is int && data.bestScore >= 0 && data.bestScore <= 2000 &&
+             data.bestDistanceKm is number && data.bestDistanceKm >= 0 && data.bestDistanceKm <= 25000 &&
+             data.lastPlayedDate is string && data.lastPlayedDate.size() >= 1 && data.lastPlayedDate.size() <= 20 &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidPlayerEntry(entry) {
+      return entry is map &&
+             entry.keys().hasAll([
+               'playerName', 'hostRole', 'ready', 'finished',
+               'cardsCompleted', 'totalScore', 'avgDistanceKm'
+             ]) &&
+             entry.keys().hasOnly([
+               'playerName', 'hostRole', 'ready', 'finished',
+               'cardsCompleted', 'totalScore', 'avgDistanceKm'
+             ]) &&
+             entry.playerName is string && entry.playerName.size() >= 1 && entry.playerName.size() <= 32 &&
+             entry.hostRole is bool &&
+             entry.ready is bool &&
+             entry.finished is bool &&
+             entry.cardsCompleted is int && entry.cardsCompleted >= 0 && entry.cardsCompleted <= 10 &&
+             entry.totalScore is int && entry.totalScore >= 0 && entry.totalScore <= 15000 &&
+             entry.avgDistanceKm is number && entry.avgDistanceKm >= 0 && entry.avgDistanceKm <= 25000;
+    }
+
+    function isValidOnlineRoom(data) {
+      return data.keys().hasAll([
+               'hostId', 'modeKey', 'seedCode', 'status', 'memberUids', 'players',
+               'createdAt', 'updatedAt'
+             ]) &&
+             data.keys().hasOnly([
+               'hostId', 'modeKey', 'seedCode', 'status', 'memberUids', 'players',
+               'createdAt', 'updatedAt'
+             ]) &&
+             data.hostId is string && data.hostId.size() >= 1 && data.hostId.size() <= 128 &&
+             data.modeKey is string && (data.modeKey == 'cartoon' || data.modeKey == 'wikimedia') &&
+             data.seedCode is string && data.seedCode.size() >= 4 && data.seedCode.size() <= 12 &&
+             data.status is string && (data.status == 'LOBBY' || data.status == 'PLAYING' || data.status == 'FINISHED') &&
+             data.memberUids is list && data.memberUids.size() >= 1 && data.memberUids.size() <= 8 &&
+             data.memberUids[0] is string &&
+             data.players is map && data.players.size() >= 1 && data.players.size() <= 8 &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidLeaderboardEntry(data, boardKey, userId) {
+      return data.keys().hasAll([
+               'userId', 'boardKey', 'displayName', 'modeKey', 'issueNumber',
+               'dateIso', 'totalScore', 'avgDistanceKm', 'visibility',
+               'createdAt', 'updatedAt'
+             ]) &&
+             data.keys().hasOnly([
+               'userId', 'boardKey', 'displayName', 'modeKey', 'issueNumber',
+               'dateIso', 'totalScore', 'avgDistanceKm', 'visibility',
+               'createdAt', 'updatedAt'
+             ]) &&
+             data.userId is string && data.userId == userId && data.userId.size() <= 128 &&
+             data.boardKey is string && data.boardKey == boardKey && data.boardKey.size() >= 1 && data.boardKey.size() <= 40 &&
+             data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 40 &&
+             data.modeKey is string && (data.modeKey == 'cartoon' || data.modeKey == 'wikimedia') &&
+             data.issueNumber is int && data.issueNumber >= 1 && data.issueNumber <= 100000 &&
+             data.dateIso is string && data.dateIso.size() >= 8 && data.dateIso.size() <= 20 &&
+             data.totalScore is int && data.totalScore >= 0 && data.totalScore <= 6500 &&
+             data.avgDistanceKm is number && data.avgDistanceKm >= 0 && data.avgDistanceKm <= 25000 &&
+             data.visibility is string && data.visibility == 'public' &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    // 1. Private User Profile & Cloud Backup
+    match /users/{userId} {
+      allow get: if isOwner(userId) && isValidId(userId);
+      allow list: if false;
+
+      allow create: if isOwner(userId) &&
+                       isValidId(userId) &&
+                       isValidUserProfile(incoming(), userId);
+
+      allow update: if isOwner(userId) &&
+                       isValidId(userId) &&
+                       isValidUserProfile(incoming(), userId) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly([
+                         'travelerName', 'passportNumber', 'streakFreezes',
+                         'bonusTriviaPoints', 'favoriteCardIds', 'cartoonStreakCount',
+                         'cartoonLastCompletedDate', 'wikimediaStreakCount',
+                         'wikimediaLastCompletedDate', 'useMiles', 'soundEnabled',
+                         'themeStyleKey', 'updatedAt'
+                       ]);
+
+      allow delete: if isOwner(userId) && isValidId(userId);
+
+      // Private User Stamped Postcards
+      match /stamps/{stampId} {
+        allow get: if isOwner(userId) && isValidId(userId) && isValidId(stampId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+                         isValidId(userId) &&
+                         isValidId(stampId) &&
+                         isValidUserStamp(incoming(), userId);
+
+        allow update: if isOwner(userId) &&
+                         isValidId(userId) &&
+                         isValidId(stampId) &&
+                         isValidUserStamp(incoming(), userId) &&
+                         incoming().userId == existing().userId &&
+                         incoming().cardId == existing().cardId &&
+                         incoming().modeKey == existing().modeKey &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'bestScore', 'bestDistanceKm', 'lastPlayedDate', 'updatedAt'
+                         ]);
+
+        allow delete: if isOwner(userId) && isValidId(userId) && isValidId(stampId);
+      }
+    }
+
+    // 2. Real-Time Online PIN Rooms
+    match /rooms/{roomCode} {
+      allow get: if isSignedIn() && isValidId(roomCode);
+      allow list: if isSignedIn() && request.auth.uid in resource.data.memberUids;
+
+      allow create: if isSignedIn() &&
+                       isValidId(roomCode) &&
+                       isValidOnlineRoom(incoming()) &&
+                       incoming().hostId == request.auth.uid &&
+                       incoming().status == 'LOBBY' &&
+                       incoming().memberUids.size() == 1 &&
+                       incoming().memberUids[0] == request.auth.uid &&
+                       incoming().players.keys().hasOnly([request.auth.uid]) &&
+                       isValidPlayerEntry(incoming().players[request.auth.uid]) &&
+                       incoming().players[request.auth.uid].hostRole == true;
+
+      allow update: if isSignedIn() &&
+                       isValidId(roomCode) &&
+                       isValidOnlineRoom(incoming()) &&
+                       existing().status != 'FINISHED' &&
+                       incoming().hostId == existing().hostId &&
+                       incoming().modeKey == existing().modeKey &&
+                       incoming().seedCode == existing().seedCode &&
+                       incoming().createdAt == existing().createdAt &&
+                       (
+                         // Action 1: Join an open LOBBY room (appends caller to memberUids & players[uid])
+                         (
+                           existing().status == 'LOBBY' &&
+                           incoming().status == 'LOBBY' &&
+                           !(request.auth.uid in existing().memberUids) &&
+                           request.auth.uid in incoming().memberUids &&
+                           incoming().memberUids.size() == existing().memberUids.size() + 1 &&
+                           incoming().memberUids.hasAll(existing().memberUids) &&
+                           incoming().diff(existing()).affectedKeys().hasOnly(['memberUids', 'players', 'updatedAt']) &&
+                           incoming().players.diff(existing().players).affectedKeys().hasOnly([request.auth.uid]) &&
+                           isValidPlayerEntry(incoming().players[request.auth.uid]) &&
+                           incoming().players[request.auth.uid].hostRole == false
+                         ) ||
+                         // Action 2: Joined member updates only their own ready/progress/score map entry
+                         (
+                           request.auth.uid in existing().memberUids &&
+                           incoming().status == existing().status &&
+                           incoming().memberUids == existing().memberUids &&
+                           incoming().diff(existing()).affectedKeys().hasOnly(['players', 'updatedAt']) &&
+                           incoming().players.diff(existing().players).affectedKeys().hasOnly([request.auth.uid]) &&
+                           isValidPlayerEntry(incoming().players[request.auth.uid]) &&
+                           incoming().players[request.auth.uid].hostRole == existing().players[request.auth.uid].hostRole
+                         ) ||
+                         // Action 3: Host transitions room status LOBBY -> PLAYING or PLAYING -> FINISHED
+                         (
+                           existing().hostId == request.auth.uid &&
+                           incoming().memberUids == existing().memberUids &&
+                           incoming().players == existing().players &&
+                           (
+                             (existing().status == 'LOBBY' && incoming().status == 'PLAYING') ||
+                             (existing().status == 'PLAYING' && incoming().status == 'FINISHED')
+                           ) &&
+                           incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+                         )
+                       );
+
+      allow delete: if isSignedIn() && isValidId(roomCode) && existing().hostId == request.auth.uid;
+    }
+
+    // 3. Daily Issue Leaderboards (No PII; signed-in read, owner-only write)
+    match /daily_leaderboards/{boardKey}/entries/{userId} {
+      allow get: if isSignedIn() && isValidId(boardKey) && isValidId(userId) && resource.data.visibility == 'public';
+      allow list: if isSignedIn() && resource.data.visibility == 'public';
+
+      allow create: if isOwner(userId) &&
+                       isValidId(boardKey) &&
+                       isValidId(userId) &&
+                       isValidLeaderboardEntry(incoming(), boardKey, userId);
+
+      allow update: if isOwner(userId) &&
+                       isValidId(boardKey) &&
+                       isValidId(userId) &&
+                       isValidLeaderboardEntry(incoming(), boardKey, userId) &&
+                       incoming().userId == existing().userId &&
+                       incoming().boardKey == existing().boardKey &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly([
+                         'displayName', 'totalScore', 'avgDistanceKm', 'updatedAt'
+                       ]);
+
+      allow delete: if isOwner(userId) && isValidId(boardKey) && isValidId(userId);
+    }
+  }
+}

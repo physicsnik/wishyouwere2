@@ -1,0 +1,135 @@
+package com.xx.wishyouwere.game
+
+import com.xx.wishyouwere.data.CardGuessResult
+import com.xx.wishyouwere.data.PostcardMode
+import java.util.Locale
+import kotlin.math.exp
+import kotlin.math.roundToInt
+
+object Scoring {
+    const val MAX_CARD_SCORE = 1000
+    const val MAX_EXPERT_CARD_SCORE = 1200
+    const val MAX_ISSUE_SCORE = 5000
+    const val EXPERT_BONUS_MULTIPLIER = 1.2
+
+    fun scoreFromDistanceKm(distanceKm: Double, isExpertMode: Boolean = false): Int {
+        val base = if (distanceKm <= 25.0) {
+            MAX_CARD_SCORE
+        } else {
+            val raw = MAX_CARD_SCORE * exp(-(distanceKm - 25.0) / 1450.0)
+            raw.roundToInt().coerceIn(0, MAX_CARD_SCORE)
+        }
+        return if (isExpertMode) {
+            (base * EXPERT_BONUS_MULTIPLIER).roundToInt().coerceIn(0, MAX_EXPERT_CARD_SCORE)
+        } else {
+            base
+        }
+    }
+
+    fun ratingEmoji(score: Int): String = when {
+        score >= 900 -> "🟩"
+        score >= 700 -> "🟨"
+        score >= 400 -> "🟧"
+        else -> "⬜"
+    }
+
+    fun stampLabel(score: Int): String = when {
+        score >= 960 -> "Dead-On Postmark"
+        score >= 850 -> "First-Class Accuracy"
+        score >= 650 -> "Same Horizon"
+        score >= 400 -> "Rough Region"
+        score >= 200 -> "Distant Shores"
+        else -> "Lost in Transit"
+    }
+
+    fun formatDistance(distanceKm: Double, useMiles: Boolean): String {
+        return if (useMiles) {
+            val miles = distanceKm * 0.621371
+            if (miles < 10.0) {
+                String.format(Locale.US, "%.1f mi", miles)
+            } else {
+                String.format(Locale.US, "%,d mi", miles.roundToInt())
+            }
+        } else {
+            if (distanceKm < 10.0) {
+                String.format(Locale.US, "%.1f km", distanceKm)
+            } else {
+                String.format(Locale.US, "%,d km", distanceKm.roundToInt())
+            }
+        }
+    }
+
+    fun buildShareText(
+        issueNumber: Int?,
+        mode: PostcardMode,
+        results: List<CardGuessResult>,
+        useMiles: Boolean,
+        deckTitle: String? = null,
+        totalCards: Int = results.size.coerceAtLeast(1),
+        isExpertMode: Boolean = false,
+    ): String {
+        val total = results.sumOf { it.score }
+        val maxPerCard = if (isExpertMode) MAX_EXPERT_CARD_SCORE else MAX_CARD_SCORE
+        val maxPossible = totalCards.coerceAtLeast(results.size).coerceAtLeast(1) * maxPerCard
+        val squares = if (results.isEmpty()) "⬜" else results.joinToString("") { ratingEmoji(it.score) }
+        val avgDist = if (results.isNotEmpty()) results.map { it.distanceKm }.average() else 0.0
+        val modeTag = if (mode == PostcardMode.CARTOON) "Cartoons" else "Wikimedia Photos"
+        val header = when {
+            issueNumber != null -> "WishYouWere #$issueNumber · $modeTag"
+            !deckTitle.isNullOrBlank() -> "WishYouWere · $deckTitle ($modeTag)"
+            else -> "WishYouWere Practice · $modeTag"
+        }
+        return buildString {
+            appendLine(header)
+            appendLine("$squares  $total / $maxPossible")
+            appendLine("Avg error: ${formatDistance(avgDist, useMiles)}")
+            append("Stamped on WishYouWere")
+        }
+    }
+
+    fun buildSingleCardShareText(
+        cardCity: String,
+        cardCountry: String,
+        score: Int,
+        distanceKm: Double,
+        useMiles: Boolean,
+    ): String {
+        val emoji = ratingEmoji(score)
+        val stamp = stampLabel(score)
+        val distStr = formatDistance(distanceKm, useMiles)
+        return buildString {
+            appendLine("💌 WishYouWere Postcard from $cardCity, $cardCountry!")
+            appendLine("$emoji $score / 1000 pts ($stamp)")
+            appendLine("Distance error: $distStr")
+            append("Can you beat my guess? Stamped on WishYouWere 🌍")
+        }
+    }
+
+    fun sharePostcardIntent(
+        cardCity: String,
+        cardCountry: String,
+        score: Int,
+        distanceKm: Double,
+        useMiles: Boolean,
+    ): android.content.Intent {
+        val shareText = buildSingleCardShareText(cardCity, cardCountry, score, distanceKm, useMiles)
+        val sendIntent = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
+            putExtra(android.content.Intent.EXTRA_TEXT, shareText)
+            type = "text/plain"
+        }
+        return android.content.Intent.createChooser(sendIntent, "Share Postcard via WhatsApp, WeChat, Messages...")
+    }
+
+    fun shareToSocialApps(
+        context: android.content.Context,
+        shareText: String,
+        title: String = "Share via WhatsApp, WeChat, Messages...",
+    ) {
+        val sendIntent = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
+            putExtra(android.content.Intent.EXTRA_TEXT, shareText)
+            type = "text/plain"
+        }
+        val chooser = android.content.Intent.createChooser(sendIntent, title)
+        runCatching { context.startActivity(chooser) }
+    }
+}

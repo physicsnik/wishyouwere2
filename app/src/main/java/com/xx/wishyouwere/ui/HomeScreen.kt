@@ -1,0 +1,1239 @@
+package com.xx.wishyouwere.ui
+
+import android.Manifest
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.net.Uri
+import android.os.Build
+import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.CloudDone
+import androidx.compose.material.icons.filled.CloudDownload
+import androidx.compose.material.icons.filled.CloudOff
+import androidx.compose.material.icons.filled.CloudUpload
+import androidx.compose.material.icons.filled.CollectionsBookmark
+import androidx.compose.material.icons.filled.Email
+import androidx.compose.material.icons.filled.EmojiEvents
+import androidx.compose.material.icons.filled.Explore
+import androidx.compose.material.icons.filled.Group
+import androidx.compose.material.icons.filled.LocalFireDepartment
+import androidx.compose.material.icons.filled.MarkEmailRead
+import androidx.compose.material.icons.filled.Public
+import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.filled.Timer
+import androidx.compose.material.icons.filled.VpnKey
+import androidx.compose.material.icons.filled.Wifi
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.minimumInteractiveComponentSize
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.core.content.ContextCompat
+import com.xx.wishyouwere.auth.GoogleSignInButton
+import com.xx.wishyouwere.data.DailyIssueProgress
+import com.xx.wishyouwere.data.GameStorage
+import com.xx.wishyouwere.data.PersistedModeState
+import com.xx.wishyouwere.data.PostcardMode
+import com.xx.wishyouwere.data.ScheduledIssue
+import com.xx.wishyouwere.data.ThemedDeckPack
+import com.xx.wishyouwere.game.Scoring
+import com.xx.wishyouwere.ui.components.PostcardModeToggle
+import com.xx.wishyouwere.ui.theme.AmberGold
+import com.xx.wishyouwere.ui.theme.AppThemeStyle
+import com.xx.wishyouwere.ui.theme.ForestGreen
+import com.xx.wishyouwere.ui.theme.OnAccentLight
+import com.xx.wishyouwere.ui.theme.StampTerracotta
+
+@Composable
+fun HomeScreen(
+    selectedMode: PostcardMode,
+    issue: ScheduledIssue,
+    totalCardsInCatalog: Int,
+    modeState: PersistedModeState,
+    dailyProgress: DailyIssueProgress?,
+    useMiles: Boolean,
+    soundEnabled: Boolean = true,
+    dailyReminderEnabled: Boolean = false,
+    streakFreezes: Int = 1,
+    bonusTriviaPoints: Int = 0,
+    signedInDisplayName: String? = null,
+    isCloudSyncBusy: Boolean = false,
+    currentThemeStyle: AppThemeStyle = AppThemeStyle.PARCHMENT,
+    onSelectMode: (PostcardMode) -> Unit,
+    onToggleUnits: () -> Unit,
+    onToggleSound: () -> Unit = {},
+    onToggleDailyReminder: (Boolean) -> Unit = {},
+    onToggleAds: () -> Unit = {},
+    onOpenWalkthrough: () -> Unit = {},
+    onSelectThemeStyle: (AppThemeStyle) -> Unit = {},
+    onPlayDaily: () -> Unit,
+    onViewDailySummary: () -> Unit,
+    onOpenLeaderboard: () -> Unit = {},
+    onPlayPractice: (String?) -> Unit,
+    onPlayThemedDeck: (ThemedDeckPack) -> Unit = {},
+    onPlayChallenge: (String) -> Unit,
+    onPlayPassAndPlay: () -> Unit,
+    onPlaySpeedRun: () -> Unit,
+    onPlayOnlineRoom: () -> Unit,
+    onJoinOnlineRoom: () -> Unit = {},
+    onOpenAlbum: () -> Unit,
+    onCloudBackup: () -> Unit = {},
+    onCloudRestore: () -> Unit = {},
+    onSignOut: () -> Unit = {},
+) {
+    val colors = MaterialTheme.colorScheme
+    val accent = if (selectedMode == PostcardMode.CARTOON) StampTerracotta else ForestGreen
+    val textAccent = if (selectedMode == PostcardMode.CARTOON) colors.primary else colors.secondary
+    val dailyDone = dailyProgress?.completed == true
+    val dailyCount = dailyProgress?.results?.size ?: 0
+    val albumCount = modeState.album.size
+    val regions = listOf("All", "Europe", "Asia", "Americas", "Africa", "Oceania")
+
+    val context = LocalContext.current
+    var selectedRegion by rememberSaveable { mutableStateOf("All") }
+    var showChallengeDialog by rememberSaveable { mutableStateOf(false) }
+    var showCloudDialog by rememberSaveable { mutableStateOf(false) }
+    var challengeInput by rememberSaveable { mutableStateOf("") }
+    var titleClickCount by remember { mutableIntStateOf(0) }
+    var lastTitleClickTime by remember { mutableLongStateOf(0L) }
+    var activeThemeToast by remember { mutableStateOf<Toast?>(null) }
+
+    val notificationPermLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission(),
+    ) { granted ->
+        if (granted) {
+            onToggleDailyReminder(true)
+            Toast.makeText(context, "Daily reminder set for 9:00 AM 🔔", Toast.LENGTH_SHORT).show()
+        } else {
+            onToggleDailyReminder(false)
+            Toast.makeText(context, "Notification permission denied", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    fun handleReminderTap() {
+        if (dailyReminderEnabled) {
+            onToggleDailyReminder(false)
+            Toast.makeText(context, "Daily reminder turned off 🔕", Toast.LENGTH_SHORT).show()
+        } else {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                val hasPerm = ContextCompat.checkSelfPermission(
+                    context,
+                    Manifest.permission.POST_NOTIFICATIONS,
+                ) == PackageManager.PERMISSION_GRANTED
+                if (hasPerm) {
+                    onToggleDailyReminder(true)
+                    Toast.makeText(context, "Daily reminder set for 9:00 AM 🔔", Toast.LENGTH_SHORT).show()
+                } else {
+                    notificationPermLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                }
+            } else {
+                onToggleDailyReminder(true)
+                Toast.makeText(context, "Daily reminder set for 9:00 AM 🔔", Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+
+    BoxWithConstraints(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(colors.background),
+    ) {
+        val isWide = this.maxWidth >= 680.dp
+
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = if (isWide) 32.dp else 18.dp, vertical = 14.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            // Top Bar
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.weight(1f),
+                ) {
+                    Surface(
+                        shape = CircleShape,
+                        color = accent,
+                        modifier = Modifier.size(36.dp),
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = Icons.Filled.Public,
+                                contentDescription = null,
+                                tint = Color.White,
+                                modifier = Modifier.size(20.dp),
+                            )
+                        }
+                    }
+                    Spacer(modifier = Modifier.width(10.dp))
+                    Column(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(8.dp))
+                            .clickable {
+                                val now = System.currentTimeMillis()
+                                if (now - lastTitleClickTime > 2500L) {
+                                    titleClickCount = 1
+                                } else {
+                                    titleClickCount++
+                                }
+                                lastTitleClickTime = now
+
+                                if (titleClickCount >= 5) {
+                                    titleClickCount = 0
+                                    onToggleAds()
+                                }
+                            }
+                            .padding(vertical = 2.dp, horizontal = 2.dp),
+                    ) {
+                        Text(
+                            text = "WISH YOU WERE",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = colors.onBackground,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Text(
+                            text = "Daily Postcard Atlas",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = colors.onSurfaceVariant,
+                            maxLines = 1,
+                        )
+                    }
+                }
+
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(2.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    TopActionPill(
+                        label = currentThemeStyle.iconEmoji,
+                        contentTag = "theme_toggle_pill",
+                        tintColor = colors.onSurface,
+                        onClick = {
+                            val styles = AppThemeStyle.entries
+                            val nextStyle = styles[(styles.indexOf(currentThemeStyle) + 1) % styles.size]
+                            onSelectThemeStyle(nextStyle)
+                            activeThemeToast?.cancel()
+                            activeThemeToast = Toast.makeText(
+                                context,
+                                "${nextStyle.iconEmoji} ${nextStyle.label}",
+                                Toast.LENGTH_SHORT,
+                            ).also { it.show() }
+                        },
+                    )
+                    TopActionPill(
+                        label = if (dailyReminderEnabled) "🔔" else "🔕",
+                        contentTag = "reminder_toggle_pill",
+                        tintColor = if (dailyReminderEnabled) colors.secondary else colors.onSurfaceVariant,
+                        onClick = { handleReminderTap() },
+                    )
+                    TopActionPill(
+                        label = "❓",
+                        contentTag = "walkthrough_pill",
+                        tintColor = colors.onSurface,
+                        onClick = onOpenWalkthrough,
+                    )
+                    TopActionPill(
+                        label = if (soundEnabled) "🔊" else "🔇",
+                        contentTag = "sound_toggle_pill",
+                        tintColor = if (soundEnabled) colors.secondary else colors.primary,
+                        onClick = onToggleSound,
+                    )
+                    TopActionPill(
+                        label = if (useMiles) "MI" else "KM",
+                        contentTag = "units_toggle_pill",
+                        tintColor = colors.onSurface,
+                        onClick = onToggleUnits,
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(10.dp))
+
+            // Embossed Dark-Plum Passport Bar with Gold Crest
+            Surface(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { onOpenAlbum() }
+                    .testTag("passport_bar"),
+                shape = RoundedCornerShape(16.dp),
+                color = Color(0xFF38283A),
+                border = BorderStroke(1.2.dp, AmberGold),
+                shadowElevation = 4.dp,
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+                        Surface(
+                            shape = CircleShape,
+                            color = Color(0xFF231825),
+                            border = BorderStroke(1.dp, AmberGold.copy(alpha = 0.8f)),
+                            modifier = Modifier.size(34.dp),
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Text("🧭", style = MaterialTheme.typography.bodyMedium)
+                            }
+                        }
+                        Spacer(modifier = Modifier.width(10.dp))
+                        Column {
+                            val totalPts = modeState.album.values.sumOf { it.bestScore } + bonusTriviaPoints
+                            val rank = remember(totalPts) { GameStorage(context).getPassportRank(totalPts) }
+                            Text(
+                                text = "TRAVELER'S PASSPORT",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = AmberGold,
+                                letterSpacing = 0.8.sp,
+                            )
+                            Text(
+                                text = "${rank.iconEmoji} ${rank.title} · $totalPts pts · ❄️ $streakFreezes",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = Color.White,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Surface(
+                        shape = RoundedCornerShape(999.dp),
+                        color = Color(0xFF2A1C2C),
+                        border = BorderStroke(1.dp, AmberGold.copy(alpha = 0.6f)),
+                    ) {
+                        Text(
+                            text = "$albumCount Stamps ➔",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = AmberGold,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                        )
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(14.dp))
+
+            // Two-mode switcher: Cartoons | Real Photos
+            PostcardModeToggle(
+                selectedMode = selectedMode,
+                onSelectMode = onSelectMode,
+            )
+
+            Spacer(modifier = Modifier.height(18.dp))
+
+            if (isWide) {
+                // Tablet / Landscape Adaptive 2-Column Layout
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(24.dp),
+                ) {
+                    // Left Column: Daily Hero Card
+                    Box(modifier = Modifier.weight(1f)) {
+                        DailyHeroCard(
+                            issue = issue,
+                            selectedMode = selectedMode,
+                            modeState = modeState,
+                            streakFreezes = streakFreezes,
+                            dailyProgress = dailyProgress,
+                            accent = accent,
+                            textAccent = textAccent,
+                            dailyDone = dailyDone,
+                            dailyCount = dailyCount,
+                            onPlayDaily = onPlayDaily,
+                            onViewDailySummary = onViewDailySummary,
+                            onOpenLeaderboard = onOpenLeaderboard,
+                        )
+                    }
+
+                    // Right Column: Play Modes & Exploration Hub
+                    Column(
+                        modifier = Modifier.weight(1.1f),
+                        verticalArrangement = Arrangement.spacedBy(16.dp),
+                    ) {
+                        PracticeRegionSection(
+                            regions = regions,
+                            selectedRegion = selectedRegion,
+                            onSelectRegion = { selectedRegion = it },
+                            onPlayPractice = onPlayPractice,
+                        )
+
+                        ThemedDecksSection(
+                            onPlayThemedDeck = onPlayThemedDeck,
+                        )
+
+                        CloudSyncStrip(
+                            signedInDisplayName = signedInDisplayName,
+                            onClick = { showCloudDialog = true },
+                        )
+
+                        SocialMultiplayerHub(
+                            albumCount = albumCount,
+                            totalCardsInCatalog = totalCardsInCatalog,
+                            onPlayPassAndPlay = onPlayPassAndPlay,
+                            onOpenChallengeDialog = { showChallengeDialog = true },
+                            onPlayOnlineRoom = onPlayOnlineRoom,
+                            onJoinOnlineRoom = onJoinOnlineRoom,
+                            onPlaySpeedRun = onPlaySpeedRun,
+                            onOpenAlbum = onOpenAlbum,
+                        )
+                    }
+                }
+            } else {
+                // Compact Mobile Portrait Layout
+                DailyHeroCard(
+                    issue = issue,
+                    selectedMode = selectedMode,
+                    modeState = modeState,
+                    streakFreezes = streakFreezes,
+                    dailyProgress = dailyProgress,
+                    accent = accent,
+                    textAccent = textAccent,
+                    dailyDone = dailyDone,
+                    dailyCount = dailyCount,
+                    onPlayDaily = onPlayDaily,
+                    onViewDailySummary = onViewDailySummary,
+                    onOpenLeaderboard = onOpenLeaderboard,
+                )
+
+                Spacer(modifier = Modifier.height(16.dp))
+
+                PracticeRegionSection(
+                    regions = regions,
+                    selectedRegion = selectedRegion,
+                    onSelectRegion = { selectedRegion = it },
+                    onPlayPractice = onPlayPractice,
+                )
+
+                Spacer(modifier = Modifier.height(14.dp))
+
+                ThemedDecksSection(
+                    onPlayThemedDeck = onPlayThemedDeck,
+                )
+
+                Spacer(modifier = Modifier.height(14.dp))
+
+                CloudSyncStrip(
+                    signedInDisplayName = signedInDisplayName,
+                    onClick = { showCloudDialog = true },
+                )
+
+                Spacer(modifier = Modifier.height(14.dp))
+
+                SocialMultiplayerHub(
+                    albumCount = albumCount,
+                    totalCardsInCatalog = totalCardsInCatalog,
+                    onPlayPassAndPlay = onPlayPassAndPlay,
+                    onOpenChallengeDialog = { showChallengeDialog = true },
+                    onPlayOnlineRoom = onPlayOnlineRoom,
+                    onJoinOnlineRoom = onJoinOnlineRoom,
+                    onPlaySpeedRun = onPlaySpeedRun,
+                    onOpenAlbum = onOpenAlbum,
+                )
+            }
+
+            Spacer(modifier = Modifier.height(24.dp))
+            HorizontalDivider(color = colors.outline.copy(alpha = 0.8f))
+            Spacer(modifier = Modifier.height(14.dp))
+
+            Text(
+                text = if (selectedMode == PostcardMode.CARTOON) {
+                    "Cartoon mode runs 100% offline with 350 bundled vintage poster illustrations and a Natural Earth atlas."
+                } else {
+                    "Real Photos mode fetches Creative Commons & Public Domain landmark images from Wikimedia Commons."
+                },
+                style = MaterialTheme.typography.bodySmall,
+                color = colors.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.padding(horizontal = 8.dp),
+            )
+            Spacer(modifier = Modifier.height(12.dp))
+        }
+
+        if (showChallengeDialog) {
+            AlertDialog(
+                onDismissRequest = { showChallengeDialog = false },
+                containerColor = colors.surface,
+                title = { Text("Enter Challenge Code", style = MaterialTheme.typography.headlineSmall, color = colors.onSurface) },
+                text = {
+                    Column {
+                        Text(
+                            text = "Enter a 6-character challenge seed from a friend to play their exact 5-card deck:",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = colors.onSurfaceVariant,
+                        )
+                        Spacer(modifier = Modifier.height(12.dp))
+                        OutlinedTextField(
+                            value = challengeInput,
+                            onValueChange = { challengeInput = it.uppercase().take(12) },
+                            singleLine = true,
+                            placeholder = { Text("e.g. WW-8492") },
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
+                },
+                confirmButton = {
+                    Button(
+                        onClick = {
+                            if (challengeInput.isNotBlank()) {
+                                val code = challengeInput.trim()
+                                showChallengeDialog = false
+                                challengeInput = ""
+                                onPlayChallenge(code)
+                            }
+                        },
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = ForestGreen,
+                            contentColor = OnAccentLight,
+                        ),
+                    ) {
+                        Text("Play Deck")
+                    }
+                },
+                dismissButton = {
+                    TextButton(onClick = { showChallengeDialog = false }) {
+                        Text("Cancel", color = colors.onSurfaceVariant)
+                    }
+                },
+            )
+        }
+
+        if (showCloudDialog) {
+            var authError by remember { mutableStateOf<String?>(null) }
+            AlertDialog(
+                onDismissRequest = { showCloudDialog = false },
+                containerColor = colors.surface,
+                title = {
+                    Text(
+                        text = if (signedInDisplayName != null) "Cloud Backup & Account" else "Sign in with Google",
+                        style = MaterialTheme.typography.headlineSmall,
+                        color = colors.onSurface,
+                    )
+                },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        if (signedInDisplayName != null) {
+                            Text(
+                                text = "Signed in as $signedInDisplayName. Back up your Passport stamps, streaks, and Streak Freezes (❄️ $streakFreezes available) to Firebase Cloud.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = colors.onSurfaceVariant,
+                            )
+                            Button(
+                                onClick = onCloudBackup,
+                                enabled = !isCloudSyncBusy,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(48.dp)
+                                    .testTag("cloud_backup_button"),
+                                shape = RoundedCornerShape(12.dp),
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = ForestGreen,
+                                    contentColor = OnAccentLight,
+                                ),
+                            ) {
+                                if (isCloudSyncBusy) {
+                                    CircularProgressIndicator(modifier = Modifier.size(18.dp), color = OnAccentLight, strokeWidth = 2.dp)
+                                } else {
+                                    Icon(Icons.Filled.CloudUpload, contentDescription = null, modifier = Modifier.size(18.dp))
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Text("Backup Passport to Cloud")
+                                }
+                            }
+                            OutlinedButton(
+                                onClick = onCloudRestore,
+                                enabled = !isCloudSyncBusy,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(48.dp)
+                                    .testTag("cloud_restore_button"),
+                                shape = RoundedCornerShape(12.dp),
+                                border = BorderStroke(1.dp, colors.outline),
+                            ) {
+                                Icon(Icons.Filled.CloudDownload, contentDescription = null, tint = colors.onSurface, modifier = Modifier.size(18.dp))
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text("Restore from Cloud", color = colors.onSurface)
+                            }
+                            TextButton(
+                                onClick = {
+                                    onSignOut()
+                                    showCloudDialog = false
+                                },
+                                modifier = Modifier.align(Alignment.CenterHorizontally),
+                            ) {
+                                Text("Sign Out", color = colors.error)
+                            }
+                        } else {
+                            Text(
+                                text = "Sign in with Google to back up your Passport across devices, join Live Online Rooms, and compete on the Daily Issue Leaderboard.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = colors.onSurfaceVariant,
+                            )
+                            if (authError != null) {
+                                Text(
+                                    text = authError!!,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = colors.error,
+                                )
+                            }
+                            GoogleSignInButton(
+                                onAuthSuccess = {
+                                    authError = null
+                                    showCloudDialog = false
+                                    Toast.makeText(context, "Signed in with Google!", Toast.LENGTH_SHORT).show()
+                                },
+                                onAuthError = { authError = it },
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                        }
+                    }
+                },
+                confirmButton = {
+                    TextButton(onClick = { showCloudDialog = false }) {
+                        Text("Close")
+                    }
+                },
+            )
+        }
+    }
+}
+
+@Composable
+private fun CloudSyncStrip(
+    signedInDisplayName: String?,
+    onClick: () -> Unit,
+) {
+    val colors = MaterialTheme.colorScheme
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .minimumInteractiveComponentSize()
+            .clip(RoundedCornerShape(14.dp))
+            .clickable(onClick = onClick)
+            .testTag("cloud_sync_bar"),
+        shape = RoundedCornerShape(14.dp),
+        color = colors.surface,
+        border = BorderStroke(
+            1.dp,
+            if (signedInDisplayName != null) colors.secondary.copy(alpha = 0.6f) else colors.outline,
+        ),
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+                Icon(
+                    imageVector = if (signedInDisplayName != null) Icons.Filled.CloudDone else Icons.Filled.CloudOff,
+                    contentDescription = null,
+                    tint = if (signedInDisplayName != null) colors.secondary else colors.onSurfaceVariant,
+                    modifier = Modifier.size(18.dp),
+                )
+                Spacer(modifier = Modifier.width(8.dp))
+                Text(
+                    text = if (signedInDisplayName != null) {
+                        "Cloud Sync · $signedInDisplayName"
+                    } else {
+                        "Sign in with Google for Cloud Backup & Online Play"
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colors.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            Spacer(modifier = Modifier.width(8.dp))
+            Text(
+                text = if (signedInDisplayName != null) "Sync ➔" else "Sign In",
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = FontWeight.Bold,
+                color = colors.secondary,
+            )
+        }
+    }
+}
+
+@Composable
+private fun TopActionPill(
+    label: String,
+    contentTag: String,
+    tintColor: Color,
+    onClick: () -> Unit,
+) {
+    val colors = MaterialTheme.colorScheme
+    Box(
+        modifier = Modifier
+            .minimumInteractiveComponentSize()
+            .clip(RoundedCornerShape(999.dp))
+            .clickable(onClick = onClick)
+            .testTag(contentTag),
+        contentAlignment = Alignment.Center,
+    ) {
+        Surface(
+            shape = RoundedCornerShape(999.dp),
+            color = colors.surface,
+            border = BorderStroke(1.dp, colors.outline),
+        ) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelSmall,
+                color = tintColor,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier.padding(horizontal = 9.dp, vertical = 6.dp),
+            )
+        }
+    }
+}
+
+@Composable
+private fun DailyHeroCard(
+    issue: ScheduledIssue,
+    selectedMode: PostcardMode,
+    modeState: PersistedModeState,
+    streakFreezes: Int,
+    dailyProgress: DailyIssueProgress?,
+    accent: Color,
+    textAccent: Color,
+    dailyDone: Boolean,
+    dailyCount: Int,
+    onPlayDaily: () -> Unit,
+    onViewDailySummary: () -> Unit,
+    onOpenLeaderboard: () -> Unit,
+) {
+    val colors = MaterialTheme.colorScheme
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(22.dp),
+        color = colors.surface,
+        border = BorderStroke(1.2.dp, colors.outline),
+        shadowElevation = 3.dp,
+    ) {
+        Column(modifier = Modifier.padding(20.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Surface(
+                    shape = RoundedCornerShape(8.dp),
+                    color = textAccent.copy(alpha = 0.16f),
+                ) {
+                    Text(
+                        text = "ISSUE #${issue.issueNumber} · ${selectedMode.shortLabel.uppercase()}",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = textAccent,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                    )
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(
+                        imageVector = Icons.Filled.LocalFireDepartment,
+                        contentDescription = null,
+                        tint = AmberGold,
+                        modifier = Modifier.size(18.dp),
+                    )
+                    Spacer(modifier = Modifier.width(3.dp))
+                    Text(
+                        text = "${modeState.streakCount}d · ❄️$streakFreezes",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = colors.onSurface,
+                        fontWeight = FontWeight.Bold,
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(14.dp))
+            Text(
+                text = issue.title,
+                style = MaterialTheme.typography.headlineMedium,
+                color = colors.onSurface,
+                fontWeight = FontWeight.Bold,
+            )
+            Spacer(modifier = Modifier.height(4.dp))
+            Text(
+                text = issue.date,
+                style = MaterialTheme.typography.bodySmall,
+                color = colors.onSurfaceVariant,
+            )
+
+            Spacer(modifier = Modifier.height(16.dp))
+
+            // 5-stamp progress row
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                for (i in 0 until issue.cardIds.size) {
+                    val res = dailyProgress?.results?.getOrNull(i)
+                    val bg = when {
+                        res == null -> colors.surfaceVariant
+                        res.score >= 850 -> colors.secondary
+                        res.score >= 550 -> AmberGold
+                        else -> colors.primary
+                    }
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(10.dp)
+                            .clip(RoundedCornerShape(999.dp))
+                            .background(bg),
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(12.dp))
+
+            if (dailyDone) {
+                Text(
+                    text = "Completed · ${dailyProgress?.totalScore ?: 0} / ${Scoring.MAX_ISSUE_SCORE} pts",
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = colors.secondary,
+                )
+            } else if (dailyCount > 0) {
+                Text(
+                    text = "$dailyCount of ${issue.cardIds.size} postcards stamped today",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = colors.onSurfaceVariant,
+                )
+            } else {
+                Text(
+                    text = "${issue.cardIds.size} postcards · Pin each on the world map",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = colors.onSurfaceVariant,
+                )
+            }
+
+            Spacer(modifier = Modifier.height(18.dp))
+
+            Button(
+                onClick = if (dailyDone) onViewDailySummary else onPlayDaily,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(52.dp)
+                    .testTag("play_daily_button"),
+                shape = RoundedCornerShape(14.dp),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = accent,
+                    contentColor = OnAccentLight,
+                ),
+            ) {
+                Icon(
+                    imageVector = if (dailyDone) Icons.Filled.MarkEmailRead else Icons.Filled.Explore,
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp),
+                )
+                Spacer(modifier = Modifier.width(8.dp))
+                Text(
+                    text = when {
+                        dailyDone -> "View Today's Summary"
+                        dailyCount > 0 -> "Continue Daily Issue"
+                        else -> "Play Daily Issue"
+                    },
+                    style = MaterialTheme.typography.labelLarge,
+                )
+            }
+
+            Spacer(modifier = Modifier.height(10.dp))
+
+            OutlinedButton(
+                onClick = onOpenLeaderboard,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(48.dp)
+                    .testTag("daily_leaderboard_button"),
+                shape = RoundedCornerShape(12.dp),
+                border = BorderStroke(1.dp, colors.outline),
+                colors = ButtonDefaults.outlinedButtonColors(containerColor = colors.surface),
+            ) {
+                Icon(Icons.Filled.EmojiEvents, contentDescription = null, tint = AmberGold, modifier = Modifier.size(18.dp))
+                Spacer(modifier = Modifier.width(8.dp))
+                Text("Daily Global Leaderboard", color = colors.onSurface, style = MaterialTheme.typography.labelLarge)
+            }
+        }
+    }
+}
+
+@Composable
+private fun PracticeRegionSection(
+    regions: List<String>,
+    selectedRegion: String,
+    onSelectRegion: (String) -> Unit,
+    onPlayPractice: (String?) -> Unit,
+) {
+    val colors = MaterialTheme.colorScheme
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(18.dp),
+        color = colors.surface,
+        border = BorderStroke(1.dp, colors.outline),
+    ) {
+        Column(modifier = Modifier.padding(16.dp)) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text("Practice by Region", style = MaterialTheme.typography.titleMedium, color = colors.onSurface, fontWeight = FontWeight.Bold)
+                Text(selectedRegion, style = MaterialTheme.typography.labelSmall, color = colors.primary)
+            }
+
+            Spacer(modifier = Modifier.height(10.dp))
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                regions.forEach { reg ->
+                    val selected = selectedRegion == reg
+                    Surface(
+                        modifier = Modifier
+                            .weight(1f)
+                            .minimumInteractiveComponentSize()
+                            .clip(RoundedCornerShape(999.dp))
+                            .clickable { onSelectRegion(reg) },
+                        color = if (selected) StampTerracotta else colors.background,
+                        border = BorderStroke(1.dp, if (selected) StampTerracotta else colors.outline),
+                    ) {
+                        Text(
+                            text = reg,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = if (selected) OnAccentLight else colors.onSurface,
+                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
+                            textAlign = TextAlign.Center,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(vertical = 8.dp, horizontal = 2.dp),
+                        )
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(14.dp))
+
+            OutlinedButton(
+                onClick = { onPlayPractice(if (selectedRegion == "All") null else selectedRegion) },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(48.dp)
+                    .testTag("start_practice_button"),
+                shape = RoundedCornerShape(12.dp),
+                border = BorderStroke(1.dp, colors.outline),
+                colors = ButtonDefaults.outlinedButtonColors(containerColor = colors.surface),
+            ) {
+                Icon(Icons.Filled.Explore, contentDescription = null, tint = colors.onSurface, modifier = Modifier.size(18.dp))
+                Spacer(modifier = Modifier.width(8.dp))
+                Text("Start Practice Round", color = colors.onSurface, style = MaterialTheme.typography.labelLarge)
+            }
+        }
+    }
+}
+
+@Composable
+private fun ThemedDecksSection(
+    onPlayThemedDeck: (ThemedDeckPack) -> Unit,
+) {
+    val colors = MaterialTheme.colorScheme
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(18.dp),
+        color = colors.surface,
+        border = BorderStroke(1.dp, colors.outline),
+    ) {
+        Column(modifier = Modifier.padding(vertical = 16.dp)) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = "Themed & Expert Decks",
+                    style = MaterialTheme.typography.titleMedium,
+                    color = colors.onSurface,
+                    fontWeight = FontWeight.Bold,
+                )
+                Text(
+                    text = "5 cards",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = colors.secondary,
+                )
+            }
+            Spacer(modifier = Modifier.height(12.dp))
+            LazyRow(
+                contentPadding = PaddingValues(horizontal = 16.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                items(ThemedDeckPack.entries, key = { it.id }) { pack ->
+                    val borderColor = if (pack.isExpert) StampTerracotta else colors.outline
+                    Surface(
+                        modifier = Modifier
+                            .width(156.dp)
+                            .clip(RoundedCornerShape(14.dp))
+                            .clickable { onPlayThemedDeck(pack) }
+                            .testTag("themed_deck_${pack.id}"),
+                        shape = RoundedCornerShape(14.dp),
+                        color = if (pack.isExpert) StampTerracotta.copy(alpha = 0.12f) else colors.background,
+                        border = BorderStroke(1.dp, borderColor),
+                    ) {
+                        Column(modifier = Modifier.padding(12.dp)) {
+                            Text(pack.emoji, style = MaterialTheme.typography.headlineSmall)
+                            Spacer(modifier = Modifier.height(6.dp))
+                            Text(
+                                text = pack.title,
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = if (pack.isExpert) colors.primary else colors.onSurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Spacer(modifier = Modifier.height(2.dp))
+                            Text(
+                                text = pack.subtitle,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = colors.onSurfaceVariant,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SocialMultiplayerHub(
+    albumCount: Int,
+    totalCardsInCatalog: Int,
+    onPlayPassAndPlay: () -> Unit,
+    onOpenChallengeDialog: () -> Unit,
+    onPlayOnlineRoom: () -> Unit,
+    onJoinOnlineRoom: () -> Unit,
+    onPlaySpeedRun: () -> Unit,
+    onOpenAlbum: () -> Unit,
+) {
+    val colors = MaterialTheme.colorScheme
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(18.dp),
+        color = colors.surface,
+        border = BorderStroke(1.dp, colors.outline),
+    ) {
+        Column(modifier = Modifier.padding(16.dp)) {
+            Text("Multiplayer & Arcade Modes", style = MaterialTheme.typography.titleMedium, color = colors.onSurface, fontWeight = FontWeight.Bold)
+            Spacer(modifier = Modifier.height(12.dp))
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                OutlinedButton(
+                    onClick = onPlayOnlineRoom,
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(48.dp)
+                        .testTag("host_online_button"),
+                    shape = RoundedCornerShape(12.dp),
+                    border = BorderStroke(1.dp, colors.secondary),
+                    colors = ButtonDefaults.outlinedButtonColors(containerColor = colors.surface),
+                ) {
+                    Icon(Icons.Filled.Wifi, contentDescription = null, tint = colors.secondary, modifier = Modifier.size(16.dp))
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text("Host Room", color = colors.secondary, style = MaterialTheme.typography.labelMedium, maxLines = 1)
+                }
+
+                OutlinedButton(
+                    onClick = onJoinOnlineRoom,
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(48.dp)
+                        .testTag("join_online_button"),
+                    shape = RoundedCornerShape(12.dp),
+                    border = BorderStroke(1.dp, colors.secondary),
+                    colors = ButtonDefaults.outlinedButtonColors(containerColor = colors.surface),
+                ) {
+                    Icon(Icons.Filled.VpnKey, contentDescription = null, tint = colors.secondary, modifier = Modifier.size(16.dp))
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text("Join PIN", color = colors.secondary, style = MaterialTheme.typography.labelMedium, maxLines = 1)
+                }
+            }
+
+            Spacer(modifier = Modifier.height(8.dp))
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                OutlinedButton(
+                    onClick = onPlayPassAndPlay,
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(48.dp)
+                        .testTag("pass_and_play_button"),
+                    shape = RoundedCornerShape(12.dp),
+                    border = BorderStroke(1.dp, colors.outline),
+                    colors = ButtonDefaults.outlinedButtonColors(containerColor = colors.surface),
+                ) {
+                    Icon(Icons.Filled.Group, contentDescription = null, tint = colors.onSurface, modifier = Modifier.size(16.dp))
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text("Pass & Play", color = colors.onSurface, style = MaterialTheme.typography.labelMedium, maxLines = 1)
+                }
+
+                OutlinedButton(
+                    onClick = onPlaySpeedRun,
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(48.dp)
+                        .testTag("speed_run_button"),
+                    shape = RoundedCornerShape(12.dp),
+                    border = BorderStroke(1.dp, colors.outline),
+                    colors = ButtonDefaults.outlinedButtonColors(containerColor = colors.surface),
+                ) {
+                    Icon(Icons.Filled.Timer, contentDescription = null, tint = colors.primary, modifier = Modifier.size(16.dp))
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text("Speed Run ⚡", color = colors.primary, style = MaterialTheme.typography.labelMedium, maxLines = 1)
+                }
+            }
+
+            Spacer(modifier = Modifier.height(8.dp))
+
+            OutlinedButton(
+                onClick = onOpenChallengeDialog,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(48.dp),
+                shape = RoundedCornerShape(12.dp),
+                border = BorderStroke(1.dp, colors.outline),
+                colors = ButtonDefaults.outlinedButtonColors(containerColor = colors.surface),
+            ) {
+                Icon(Icons.Filled.VpnKey, contentDescription = null, tint = colors.onSurface, modifier = Modifier.size(16.dp))
+                Spacer(modifier = Modifier.width(6.dp))
+                Text("Enter Offline Challenge Seed", color = colors.onSurface, style = MaterialTheme.typography.labelMedium)
+            }
+
+            Spacer(modifier = Modifier.height(10.dp))
+
+            OutlinedButton(
+                onClick = onOpenAlbum,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(48.dp)
+                    .testTag("open_album_button"),
+                shape = RoundedCornerShape(12.dp),
+                border = BorderStroke(1.dp, colors.outline),
+                colors = ButtonDefaults.outlinedButtonColors(containerColor = colors.surface),
+            ) {
+                Icon(Icons.Filled.CollectionsBookmark, contentDescription = null, tint = colors.onSurface, modifier = Modifier.size(18.dp))
+                Spacer(modifier = Modifier.width(8.dp))
+                Text("Postcard Album ($albumCount / $totalCardsInCatalog)", color = colors.onSurface, style = MaterialTheme.typography.labelLarge)
+            }
+
+            Spacer(modifier = Modifier.height(10.dp))
+
+            val context = LocalContext.current
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                OutlinedButton(
+                    onClick = {
+                        val rateUri = Uri.parse("https://play.google.com/store/apps/details?id=com.xx.wishyouwere")
+                        runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, rateUri)) }
+                    },
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(48.dp),
+                    shape = RoundedCornerShape(12.dp),
+                    border = BorderStroke(1.dp, colors.outline),
+                    colors = ButtonDefaults.outlinedButtonColors(containerColor = colors.surface),
+                ) {
+                    Icon(Icons.Filled.Star, contentDescription = null, tint = AmberGold, modifier = Modifier.size(16.dp))
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text("Rate App ⭐", color = colors.onSurface, style = MaterialTheme.typography.labelMedium)
+                }
+
+                OutlinedButton(
+                    onClick = {
+                        val emailUri = Uri.parse("mailto:physicsnik@gmail.com?subject=WishYouWere%20Feedback")
+                        runCatching { context.startActivity(Intent(Intent.ACTION_SENDTO, emailUri)) }
+                    },
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(48.dp),
+                    shape = RoundedCornerShape(12.dp),
+                    border = BorderStroke(1.dp, colors.outline),
+                    colors = ButtonDefaults.outlinedButtonColors(containerColor = colors.surface),
+                ) {
+                    Icon(Icons.Filled.Email, contentDescription = null, tint = colors.secondary, modifier = Modifier.size(16.dp))
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text("Feedback ✉️", color = colors.onSurface, style = MaterialTheme.typography.labelMedium)
+                }
+            }
+        }
+    }
+}

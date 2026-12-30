@@ -1,0 +1,846 @@
+{
+  "epochDate": "2026-12-25",
+  "cardsPerIssue": 5,
+  "issues": [
+    {
+      "issueNumber": 1,
+      "date": "2026-12-25",
+      "title": "Postcards from Four Horizons - Vol. 1",
+      "cardIds": [
+        "pt-lisbon-alfama-tram-01",
+        "jp-kyoto-kamogawa-01",
+        "ch-zermatt-ridge-01",
+        "ma-marrakech-koutoubia-01",
+        "is-vik-coast-01"
+      ]
+    },
+    {
+      "issueNumber": 2,
+      "date": "2026-12-26",
+      "title": "Salt, Stone & Twilight - Vol. 1",
+      "cardIds": [
+        "gr-santorini-oia-01",
+        "eg-giza-dunes-01",
+        "au-sydney-harbour-01",
+        "pe-cusco-andes-01",
+        "us-nyc-bridge-01"
+      ]
+    },
+    {
+      "issueNumber": 3,
+      "date": "2026-12-27",
+      "title": "The Golden Latitude - Vol. 1",
+      "cardIds": [
+        "br-rio-sugarloaf-01",
+        "in-agra-marble-dome-01",
+        "th-krabi-railay-01",
+        "jo-petra-siq-01",
+        "ke-amboseli-savanna-01"
+      ]
+    },
+    {
+      "issueNumber": 4,
+      "date": "2026-12-28",
+      "title": "Voices of Coastal Winds - Vol. 1",
+      "cardIds": [
+        "za-capetown-table-01",
+        "ca-banff-moraine-01",
+        "mx-guanajuato-hills-01",
+        "nz-milford-fjord-01",
+        "tr-cappadocia-balloons-01"
+      ]
+    },
+    {
+      "issueNumber": 5,
+      "date": "2026-12-29",
+      "title": "Shadows on Granite Peaks - Vol. 1",
+      "cardIds": [
+        "ca-churchill-01",
+        "it-milan-01",
+        "es-valencia-01",
+        "fi-helsinki-01",
+        "nl-kinderdijk-01"
+      ]
+    },
+    {
+      "issueNumber": 6,
+      "date": "2026-12-30",
+      "title": "Islands in the Sky - Vol. 1",
+      "cardIds": [
+        "ar-mendoza-01",
+        "jp-sapporo-01",
+        "gb-bath-01",
+        "ie-dublin-01",
+        "vn-hoi-an-01"
+      ]
+    },
+    {
+      "issueNumber": 7,
+      "date": "2026-12-31",
+      "title": "Whispers of Old Citadel Walls - Vol. 1",
+      "cardIds": [
+        "fr-nice-01",
+        "fj-nadi-01",
+        "gt-lake-atitlan-01",
+        "hr-hvar-01",
+        "nc-noumea-01"
+      ]
+    },
+    {
+      "issueNumber": 8,
+      "date": "2027-01-01",
+      "title": "Where Sun Meets Coral Reefs - Vol. 1",
+      "cardIds": [
+        "ve-canaima-01",
+        "it-matera-01",
+        "fr-paris-01",
+        "mm-bagan-01",
+        "pa-panama-city-01"
+      ]
+    },
+    {
+      "issueNumber": 9,
+      "date": "2027-01-02",
+      "title": "Echoes of Ancient Spires - Vol. 1",
+      "cardIds": [
+        "ph-el-nido-01",
+        "et-lalibela-01",
+        "no-longyearbyen-01",
+        "cn-lijiang-01",
+        "at-innsbruck-01"
+      ]
+    },
+    {
+      "issueNumber": 10,
+      "date": "2027-01-03",
+      "title": "Beyond the Silent Fjords - Vol. 1",
+      "cardIds": [
+        "de-heidelberg-01",
+        "uy-colonia-del-sacramento-01",
+        "cr-la-fortuna-01",
+        "tw-taroko-01",
+        "tn-el-jem-01"
+      ]
+    },
+    {
+      "issueNumber": 11,
+      "date": "2027-01-04",
+      "title": "Sunlight Over Emerald Valleys - Vol. 1",
+      "cardIds": [
+        "dk-faroe-islands-01",
+        "be-bruges-01",
+        "my-george-town-01",
+        "pr-san-juan-01",
+        "pl-wrocaw-01"
+      ]
+    },
+    {
+      "issueNumber": 12,
+      "date": "2027-01-05",
+      "title": "Traces of Desert Empires - Vol. 1",
+      "cardIds": [
+        "cl-valparaiso-01",
+        "id-raja-ampat-01",
+        "tz-zanzibar-01",
+        "ro-bucharest-01",
+        "cy-nicosia-01"
+      ]
+    },
+    {
+      "issueNumber": 13,
+      "date": "2027-01-06",
+      "title": "Breezes of Tropical Palms - Vol. 1",
+      "cardIds": [
+        "lk-sigiriya-01",
+        "mn-ulaanbaatar-01",
+        "mu-port-louis-01",
+        "gh-accra-01",
+        "kr-seoul-01"
+      ]
+    },
+    {
+      "issueNumber": 14,
+      "date": "2027-01-07",
+      "title": "Moonlight on High Steppes - Vol. 1",
+      "cardIds": [
+        "na-sossusvlei-01",
+        "cw-willemstad-01",
+        "pf-moorea-01",
+        "si-ljubljana-01",
+        "co-medellin-01"
+      ]
+    },
+    {
+      "issueNumber": 15,
+      "date": "2027-01-08",
+      "title": "Postcards from Four Horizons - Vol. 2",
+      "cardIds": [
+        "sk-bratislava-01",
+        "cu-trinidad-01",
+        "me-kotor-01",
+        "bg-sofia-01",
+        "ec-puerto-ayora-01"
+      ]
+    },
+    {
+      "issueNumber": 16,
+      "date": "2027-01-09",
+      "title": "Salt, Stone & Twilight - Vol. 2",
+      "cardIds": [
+        "kh-siem-reap-01",
+        "bs-nassau-01",
+        "mt-valletta-01",
+        "sg-singapore-01",
+        "ws-apia-01"
+      ]
+    },
+    {
+      "issueNumber": 17,
+      "date": "2027-01-10",
+      "title": "The Golden Latitude - Vol. 2",
+      "cardIds": [
+        "bo-uyuni-01",
+        "al-tirana-01",
+        "mg-morondava-01",
+        "se-gothenburg-01",
+        "mk-ohrid-01"
+      ]
+    },
+    {
+      "issueNumber": 18,
+      "date": "2027-01-11",
+      "title": "Voices of Coastal Winds - Vol. 2",
+      "cardIds": [
+        "uz-bukhara-01",
+        "sa-alula-01",
+        "lc-soufriere-01",
+        "ee-tallinn-01",
+        "cz-prague-01"
+      ]
+    },
+    {
+      "issueNumber": 19,
+      "date": "2027-01-12",
+      "title": "Shadows on Granite Peaks - Vol. 2",
+      "cardIds": [
+        "mc-monaco-01",
+        "np-kathmandu-01",
+        "ae-dubai-01",
+        "ck-rarotonga-01",
+        "lv-riga-01"
+      ]
+    },
+    {
+      "issueNumber": 20,
+      "date": "2027-01-13",
+      "title": "Islands in the Sky - Vol. 2",
+      "cardIds": [
+        "lt-vilnius-01",
+        "hu-budapest-01",
+        "us-anchorage-01",
+        "ar-bariloche-01",
+        "mx-chichen-itza-01"
+      ]
+    },
+    {
+      "issueNumber": 21,
+      "date": "2027-01-14",
+      "title": "Whispers of Old Citadel Walls - Vol. 2",
+      "cardIds": [
+        "ma-chefchaouen-01",
+        "ma-fez-01",
+        "eg-luxor-01",
+        "eg-aswan-01",
+        "dz-constantine-01"
+      ]
+    },
+    {
+      "issueNumber": 22,
+      "date": "2027-01-15",
+      "title": "Where Sun Meets Coral Reefs - Vol. 2",
+      "cardIds": [
+        "tn-sidi-bou-said-01",
+        "sn-saint-louis-01",
+        "cv-mindelo-01",
+        "gh-cape-coast-01",
+        "na-swakopmund-01"
+      ]
+    },
+    {
+      "issueNumber": 23,
+      "date": "2027-01-16",
+      "title": "Echoes of Ancient Spires - Vol. 2",
+      "cardIds": [
+        "zw-victoria-falls-01",
+        "bw-maun-01",
+        "mz-pemba-01",
+        "ke-lamu-01",
+        "tz-arusha-01"
+      ]
+    },
+    {
+      "issueNumber": 24,
+      "date": "2027-01-17",
+      "title": "Beyond the Silent Fjords - Vol. 2",
+      "cardIds": [
+        "rw-kigali-01",
+        "sc-mahe-01",
+        "za-drakensberg-01",
+        "jp-kanazawa-01",
+        "jp-nikko-01"
+      ]
+    },
+    {
+      "issueNumber": 25,
+      "date": "2027-01-18",
+      "title": "Sunlight Over Emerald Valleys - Vol. 2",
+      "cardIds": [
+        "kr-gyeongju-01",
+        "cn-guilin-01",
+        "cn-zhangjiajie-01",
+        "cn-hangzhou-01",
+        "tw-jiufen-01"
+      ]
+    },
+    {
+      "issueNumber": 26,
+      "date": "2027-01-19",
+      "title": "Traces of Desert Empires - Vol. 2",
+      "cardIds": [
+        "vn-ha-long-01",
+        "vn-sapa-01",
+        "th-chiang-mai-01",
+        "la-luang-prabang-01",
+        "id-ubud-01"
+      ]
+    },
+    {
+      "issueNumber": 27,
+      "date": "2027-01-20",
+      "title": "Breezes of Tropical Palms - Vol. 2",
+      "cardIds": [
+        "id-yogyakarta-01",
+        "ph-banaue-01",
+        "in-jaipur-01",
+        "in-varanasi-01",
+        "in-udaipur-01"
+      ]
+    },
+    {
+      "issueNumber": 28,
+      "date": "2027-01-21",
+      "title": "Moonlight on High Steppes - Vol. 2",
+      "cardIds": [
+        "np-pokhara-01",
+        "bt-paro-01",
+        "uz-samarkand-01",
+        "kz-almaty-01",
+        "om-muscat-01"
+      ]
+    },
+    {
+      "issueNumber": 29,
+      "date": "2027-01-22",
+      "title": "Postcards from Four Horizons - Vol. 3",
+      "cardIds": [
+        "am-yerevan-01",
+        "ge-tbilisi-01",
+        "it-venice-01",
+        "it-florence-01",
+        "it-amalfi-01"
+      ]
+    },
+    {
+      "issueNumber": 30,
+      "date": "2027-01-23",
+      "title": "Salt, Stone & Twilight - Vol. 3",
+      "cardIds": [
+        "es-seville-01",
+        "es-granada-01",
+        "es-barcelona-01",
+        "pt-porto-01",
+        "fr-mont-saint-michel-01"
+      ]
+    },
+    {
+      "issueNumber": 31,
+      "date": "2027-01-24",
+      "title": "The Golden Latitude - Vol. 3",
+      "cardIds": [
+        "fr-annecy-01",
+        "de-neuschwanstein-01",
+        "de-rothenburg-01",
+        "at-hallstatt-01",
+        "at-vienna-01"
+      ]
+    },
+    {
+      "issueNumber": 32,
+      "date": "2027-01-25",
+      "title": "Voices of Coastal Winds - Vol. 3",
+      "cardIds": [
+        "ch-lauterbrunnen-01",
+        "nl-amsterdam-01",
+        "gb-edinburgh-01",
+        "gb-london-01",
+        "no-tromso-01"
+      ]
+    },
+    {
+      "issueNumber": 33,
+      "date": "2027-01-26",
+      "title": "Shadows on Granite Peaks - Vol. 3",
+      "cardIds": [
+        "no-geiranger-01",
+        "se-stockholm-01",
+        "dk-copenhagen-01",
+        "is-reykjavik-01",
+        "gr-meteora-01"
+      ]
+    },
+    {
+      "issueNumber": 34,
+      "date": "2027-01-27",
+      "title": "Islands in the Sky - Vol. 3",
+      "cardIds": [
+        "hr-dubrovnik-01",
+        "pl-krakow-01",
+        "ro-brasov-01",
+        "us-san-francisco-01",
+        "us-grand-canyon-01"
+      ]
+    },
+    {
+      "issueNumber": 35,
+      "date": "2027-01-28",
+      "title": "Whispers of Old Citadel Walls - Vol. 3",
+      "cardIds": [
+        "us-honolulu-01",
+        "us-seattle-01",
+        "us-new-orleans-01",
+        "us-sedona-01",
+        "us-chicago-01"
+      ]
+    },
+    {
+      "issueNumber": 36,
+      "date": "2027-01-29",
+      "title": "Where Sun Meets Coral Reefs - Vol. 3",
+      "cardIds": [
+        "us-miami-01",
+        "ca-quebec-city-01",
+        "ca-vancouver-01",
+        "ca-halifax-01",
+        "mx-oaxaca-01"
+      ]
+    },
+    {
+      "issueNumber": 37,
+      "date": "2027-01-30",
+      "title": "Echoes of Ancient Spires - Vol. 3",
+      "cardIds": [
+        "mx-tulum-01",
+        "bz-ambergris-01",
+        "gl-ilulissat-01",
+        "ar-el-chalten-01",
+        "ar-buenos-aires-01"
+      ]
+    },
+    {
+      "issueNumber": 38,
+      "date": "2027-01-31",
+      "title": "Beyond the Silent Fjords - Vol. 3",
+      "cardIds": [
+        "cl-torres-del-paine-01",
+        "cl-san-pedro-01",
+        "pe-arequipa-01",
+        "co-cartagena-01",
+        "br-fernando-de-noronha-01"
+      ]
+    },
+    {
+      "issueNumber": 39,
+      "date": "2027-02-01",
+      "title": "Sunlight Over Emerald Valleys - Vol. 3",
+      "cardIds": [
+        "br-salvador-01",
+        "ec-banos-01",
+        "bo-la-paz-01",
+        "au-melbourne-01",
+        "au-cairns-01"
+      ]
+    },
+    {
+      "issueNumber": 40,
+      "date": "2027-02-02",
+      "title": "Traces of Desert Empires - Vol. 3",
+      "cardIds": [
+        "au-perth-01",
+        "nz-queenstown-01",
+        "nz-auckland-01",
+        "pf-bora-bora-01",
+        "pg-port-moresby-01"
+      ]
+    },
+    {
+      "issueNumber": 41,
+      "date": "2027-02-03",
+      "title": "Breezes of Tropical Palms - Vol. 3",
+      "cardIds": [
+        "tn-matmata-01",
+        "eg-siwa-01",
+        "ma-essaouira-01",
+        "za-hermanus-01",
+        "na-fish-river-01"
+      ]
+    },
+    {
+      "issueNumber": 42,
+      "date": "2027-02-04",
+      "title": "Moonlight on High Steppes - Vol. 3",
+      "cardIds": [
+        "et-gondar-01",
+        "re-cilaos-01",
+        "ke-naivasha-01",
+        "ug-jinja-01",
+        "jp-hakone-01"
+      ]
+    },
+    {
+      "issueNumber": 43,
+      "date": "2027-02-05",
+      "title": "Postcards from Four Horizons - Vol. 4",
+      "cardIds": [
+        "jp-takayama-01",
+        "kr-jeju-01",
+        "cn-dunhuang-01",
+        "cn-huangshan-01",
+        "in-jodhpur-01"
+      ]
+    },
+    {
+      "issueNumber": 44,
+      "date": "2027-02-06",
+      "title": "Salt, Stone & Twilight - Vol. 4",
+      "cardIds": [
+        "in-munnar-01",
+        "lk-galle-01",
+        "vn-hue-01",
+        "id-labuan-bajo-01",
+        "jo-wadi-rum-01"
+      ]
+    },
+    {
+      "issueNumber": 45,
+      "date": "2027-02-07",
+      "title": "The Golden Latitude - Vol. 4",
+      "cardIds": [
+        "uz-khiva-01",
+        "it-cinque-terre-01",
+        "it-dolomites-01",
+        "fr-colmar-01",
+        "pt-sintra-01"
+      ]
+    },
+    {
+      "issueNumber": 46,
+      "date": "2027-02-08",
+      "title": "Voices of Coastal Winds - Vol. 4",
+      "cardIds": [
+        "es-ronda-01",
+        "ch-lucerne-01",
+        "no-lofoten-01",
+        "gb-skye-01",
+        "cz-cesky-krumlov-01"
+      ]
+    },
+    {
+      "issueNumber": 47,
+      "date": "2027-02-09",
+      "title": "Shadows on Granite Peaks - Vol. 4",
+      "cardIds": [
+        "gr-nafplio-01",
+        "us-boston-01",
+        "us-savannah-01",
+        "us-moab-01",
+        "us-aspen-01"
+      ]
+    },
+    {
+      "issueNumber": 48,
+      "date": "2027-02-10",
+      "title": "Islands in the Sky - Vol. 4",
+      "cardIds": [
+        "ca-st-johns-01",
+        "ca-niagara-01",
+        "mx-san-miguel-01",
+        "cu-havana-01",
+        "ar-ushuaia-01"
+      ]
+    },
+    {
+      "issueNumber": 49,
+      "date": "2027-02-11",
+      "title": "Whispers of Old Citadel Walls - Vol. 4",
+      "cardIds": [
+        "ar-iguazu-01",
+        "cl-easter-island-01",
+        "pe-lima-01",
+        "co-guatape-01",
+        "ec-quito-01"
+      ]
+    },
+    {
+      "issueNumber": 50,
+      "date": "2027-02-12",
+      "title": "Where Sun Meets Coral Reefs - Vol. 4",
+      "cardIds": [
+        "br-paraty-01",
+        "au-hobart-01",
+        "au-uluru-01",
+        "nz-rotorua-01",
+        "vu-port-vila-01"
+      ]
+    },
+    {
+      "issueNumber": 51,
+      "date": "2027-02-13",
+      "title": "Echoes of Ancient Spires - Vol. 4",
+      "cardIds": [
+        "fi-rovaniemi-01",
+        "pt-funchal-01",
+        "es-ibiza-01",
+        "it-verona-01",
+        "fr-bordeaux-01"
+      ]
+    },
+    {
+      "issueNumber": 52,
+      "date": "2027-02-14",
+      "title": "Beyond the Silent Fjords - Vol. 4",
+      "cardIds": [
+        "de-dresden-01",
+        "gr-rhodes-01",
+        "gb-oxford-01",
+        "no-bergen-01",
+        "ch-stmoritz-01"
+      ]
+    },
+    {
+      "issueNumber": 53,
+      "date": "2027-02-15",
+      "title": "Sunlight Over Emerald Valleys - Vol. 4",
+      "cardIds": [
+        "jp-nara-01",
+        "cn-xi-an-01",
+        "in-kochi-01",
+        "th-sukhothai-01",
+        "vn-da-nang-01"
+      ]
+    },
+    {
+      "issueNumber": 54,
+      "date": "2027-02-16",
+      "title": "Traces of Desert Empires - Vol. 4",
+      "cardIds": [
+        "my-langkawi-01",
+        "id-komodo-01",
+        "tr-pamukkale-01",
+        "tw-sun-moon-lake-01",
+        "kr-busan-01"
+      ]
+    },
+    {
+      "issueNumber": 55,
+      "date": "2027-02-17",
+      "title": "Breezes of Tropical Palms - Vol. 4",
+      "cardIds": [
+        "us-yosemite-01",
+        "ca-whistler-01",
+        "mx-cabo-san-lucas-01",
+        "pe-huacachina-01",
+        "br-lencois-maranhenses-01"
+      ]
+    },
+    {
+      "issueNumber": 56,
+      "date": "2027-02-18",
+      "title": "Moonlight on High Steppes - Vol. 4",
+      "cardIds": [
+        "cl-chiloe-01",
+        "ar-salta-01",
+        "co-salento-01",
+        "us-yellowstone-01",
+        "jm-negril-01"
+      ]
+    },
+    {
+      "issueNumber": 57,
+      "date": "2027-02-19",
+      "title": "Postcards from Four Horizons - Vol. 5",
+      "cardIds": [
+        "eg-dahab-01",
+        "ma-ouarzazate-01",
+        "tz-serengeti-01",
+        "za-garden-route-01",
+        "na-skeleton-coast-01"
+      ]
+    },
+    {
+      "issueNumber": 58,
+      "date": "2027-02-20",
+      "title": "Salt, Stone & Twilight - Vol. 5",
+      "cardIds": [
+        "et-simien-01",
+        "sn-goree-01",
+        "mg-anosy-01",
+        "ke-diani-01",
+        "zw-kariba-01"
+      ]
+    },
+    {
+      "issueNumber": 59,
+      "date": "2027-02-21",
+      "title": "The Golden Latitude - Vol. 5",
+      "cardIds": [
+        "au-great-ocean-road-01",
+        "nz-tongariro-01",
+        "fj-yasawa-01",
+        "pf-raiatea-01",
+        "pw-rock-islands-01"
+      ]
+    },
+    {
+      "issueNumber": 60,
+      "date": "2027-02-22",
+      "title": "Voices of Coastal Winds - Vol. 5",
+      "cardIds": [
+        "nc-isle-of-pines-01",
+        "to-vava-u-01",
+        "ws-lalomanu-01",
+        "sb-gizo-01",
+        "fm-nan-madol-01"
+      ]
+    },
+    {
+      "issueNumber": 61,
+      "date": "2027-02-23",
+      "title": "Shadows on Granite Peaks - Vol. 5",
+      "cardIds": [
+        "at-salzburg-01",
+        "it-rome-01",
+        "gr-athens-01",
+        "es-san-sebastian-01",
+        "ie-cliffs-of-moher-01"
+      ]
+    },
+    {
+      "issueNumber": 62,
+      "date": "2027-02-24",
+      "title": "Islands in the Sky - Vol. 5",
+      "cardIds": [
+        "si-bled-01",
+        "ba-mostar-01",
+        "de-bamberg-01",
+        "pt-azores-sete-cidades-01",
+        "es-tenerife-teide-01"
+      ]
+    },
+    {
+      "issueNumber": 63,
+      "date": "2027-02-25",
+      "title": "Whispers of Old Citadel Walls - Vol. 5",
+      "cardIds": [
+        "tr-istanbul-01",
+        "jp-miyajima-01",
+        "cn-shanghai-01",
+        "hk-hong-kong-01",
+        "th-bangkok-01"
+      ]
+    },
+    {
+      "issueNumber": 64,
+      "date": "2027-02-26",
+      "title": "Where Sun Meets Coral Reefs - Vol. 5",
+      "cardIds": [
+        "my-kuala-lumpur-01",
+        "in-leh-ladakh-01",
+        "id-bromo-01",
+        "lk-ella-01",
+        "pk-hunza-01"
+      ]
+    },
+    {
+      "issueNumber": 65,
+      "date": "2027-02-27",
+      "title": "Echoes of Ancient Spires - Vol. 5",
+      "cardIds": [
+        "us-monument-valley-01",
+        "us-washington-dc-01",
+        "ca-toronto-01",
+        "mx-mexico-city-01",
+        "gt-antigua-01"
+      ]
+    },
+    {
+      "issueNumber": 66,
+      "date": "2027-02-28",
+      "title": "Beyond the Silent Fjords - Vol. 5",
+      "cardIds": [
+        "ar-perito-moreno-01",
+        "pe-lake-titicaca-01",
+        "br-ouro-preto-01",
+        "cl-puerto-varas-01",
+        "gy-kaieteur-01"
+      ]
+    },
+    {
+      "issueNumber": 67,
+      "date": "2027-03-01",
+      "title": "Sunlight Over Emerald Valleys - Vol. 5",
+      "cardIds": [
+        "eg-abu-simbel-01",
+        "ml-djenne-01",
+        "za-blyde-river-01",
+        "tz-ngorongoro-01",
+        "st-pico-cao-grande-01"
+      ]
+    },
+    {
+      "issueNumber": 68,
+      "date": "2027-03-02",
+      "title": "Traces of Desert Empires - Vol. 5",
+      "cardIds": [
+        "mg-tsingy-01",
+        "dz-tassili-01",
+        "ma-merzouga-01",
+        "mw-lake-malawi-01",
+        "bj-ganvie-01"
+      ]
+    },
+    {
+      "issueNumber": 69,
+      "date": "2027-03-03",
+      "title": "Breezes of Tropical Palms - Vol. 5",
+      "cardIds": [
+        "au-whitsundays-01",
+        "au-blue-mountains-01",
+        "au-wineglass-bay-01",
+        "nz-lake-tekapo-01",
+        "nz-wanaka-01"
+      ]
+    },
+    {
+      "issueNumber": 70,
+      "date": "2027-03-04",
+      "title": "Moonlight on High Steppes - Vol. 5",
+      "cardIds": [
+        "ck-aitutaki-01",
+        "pf-nuku-hiva-01",
+        "vu-mount-yasur-01",
+        "pg-madang-01",
+        "gu-tumon-bay-01"
+      ]
+    }
+  ]
+}

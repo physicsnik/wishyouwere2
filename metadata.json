@@ -1,0 +1,6 @@
+{
+  "name": "WishYouWere",
+  "description": "A Jetpack Compose daily postcard geography game with bundled cards, world map atlas, online PIN rooms, pass & play, and passport journal.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

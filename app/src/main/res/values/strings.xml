@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">WishYouWere</string>
+    <string name="widget_label">WishYouWere Daily Streak</string>
+    <string name="widget_description">Track your daily postcard streak and today\'s 5-stamp progress.</string>
+    <string name="notification_channel_daily_name">Daily Postcard Reminders</string>
+    <string name="notification_channel_daily_desc">Daily reminder when a new 5-postcard issue arrives.</string>
+    <string name="notification_daily_title">New WishYouWere Postcards Arrived!</string>
+</resources>
