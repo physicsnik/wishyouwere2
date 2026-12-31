@@ -149,10 +149,26 @@ class PostcardRepository(private val context: Context) {
             )
             return issue to picked
         }
+
+        fun matchesRegion(continent: String, region: String?): Boolean {
+            if (region.isNullOrBlank() || region.equals("All", ignoreCase = true)) return true
+            if (region.equals("Americas", ignoreCase = true)) {
+                return continent.equals("North America", ignoreCase = true) ||
+                    continent.equals("South America", ignoreCase = true) ||
+                    continent.equals("Americas", ignoreCase = true)
+            }
+            return continent.equals(region, ignoreCase = true)
+        }
     }
 
     fun randomPracticeDeck(mode: PostcardMode, count: Int = 5): List<PostcardEntry> {
         return allCards(mode).shuffled().take(count)
+    }
+
+    fun practiceDeckByRegion(mode: PostcardMode, region: String?, count: Int = 5): List<PostcardEntry> {
+        val all = allCards(mode)
+        val filtered = all.filter { matchesRegion(it.continent, region) }
+        return (if (filtered.isNotEmpty()) filtered else all).shuffled().take(count)
     }
 
     fun themedDeck(mode: PostcardMode, pack: ThemedDeckPack, count: Int = 5): List<PostcardEntry> {

@@ -30,6 +30,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Email
 import androidx.compose.material.icons.filled.Explore
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Share
@@ -60,6 +61,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -71,6 +73,7 @@ import com.xx.wishyouwere.data.AlbumRecord
 import com.xx.wishyouwere.data.GameStorage
 import com.xx.wishyouwere.data.PostcardEntry
 import com.xx.wishyouwere.data.PostcardMode
+import com.xx.wishyouwere.data.PostcardRepository
 import com.xx.wishyouwere.game.LatLon
 import com.xx.wishyouwere.data.WikimediaPhotoMeta
 import com.xx.wishyouwere.data.WikimediaPhotoRepository
@@ -145,7 +148,7 @@ fun AlbumScreen(
             AlbumTab.STARRED -> cards.filter { favorites.contains(it.id) }
             else -> cards
         }
-        val regionFiltered = if (selectedContinent == "All") base else base.filter { it.continent.equals(selectedContinent, ignoreCase = true) }
+        val regionFiltered = base.filter { PostcardRepository.matchesRegion(it.continent, selectedContinent) }
         regionFiltered.sortedWith(compareByDescending { records.containsKey(it.id) })
     }
 
@@ -359,7 +362,7 @@ fun AlbumScreen(
                     val continents = listOf("Europe", "Asia", "Americas", "Africa", "Oceania")
                     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         continents.forEach { cont ->
-                            val contCards = cards.filter { it.continent.equals(cont, ignoreCase = true) }
+                            val contCards = cards.filter { PostcardRepository.matchesRegion(it.continent, cont) }
                             val contStamped = contCards.filter { records.containsKey(it.id) }
                             val contCountries = contStamped.map { it.country }.toSet().size
                             val pct = if (contCards.isEmpty()) 0f else contStamped.size.toFloat() / contCards.size.toFloat()
@@ -799,7 +802,35 @@ private fun AlbumDetailDialog(
                         Text(card.city, style = MaterialTheme.typography.headlineSmall, color = colors.onSurface)
                         Text(card.country, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
                     }
+                    val shareSubject = "WishYouWere Postcard: ${card.city}, ${card.country}"
+                    val shareText = remember(card.id, record, useMiles) {
+                        Scoring.buildAlbumCardShareText(
+                            cardCity = card.city,
+                            cardCountry = card.country,
+                            cardFact = card.fact,
+                            bestScore = record?.bestScore,
+                            bestDistanceKm = record?.bestDistanceKm,
+                            useMiles = useMiles,
+                        )
+                    }
                     Row(verticalAlignment = Alignment.CenterVertically) {
+                        IconButton(
+                            onClick = {
+                                Scoring.shareToSocialApps(
+                                    context = context,
+                                    shareText = shareText,
+                                    title = "Share Postcard via Social Media, Email & More",
+                                    subject = shareSubject,
+                                )
+                            },
+                            modifier = Modifier.testTag("album_card_share_icon_button"),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.Share,
+                                contentDescription = "Share postcard",
+                                tint = colors.primary,
+                            )
+                        }
                         IconButton(onClick = onToggleFavorite) {
                             Icon(
                                 imageVector = if (isFavorite) Icons.Filled.Star else Icons.Outlined.StarBorder,
@@ -928,6 +959,91 @@ private fun AlbumDetailDialog(
                                 modifier = Modifier.size(12.dp),
                             )
                         }
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(14.dp))
+                HorizontalDivider(color = colors.outline.copy(alpha = 0.6f))
+                Spacer(modifier = Modifier.height(12.dp))
+
+                val shareSubject = "WishYouWere Postcard: ${card.city}, ${card.country}"
+                val shareBody = remember(card.id, record, useMiles) {
+                    Scoring.buildAlbumCardShareText(
+                        cardCity = card.city,
+                        cardCountry = card.country,
+                        cardFact = card.fact,
+                        bestScore = record?.bestScore,
+                        bestDistanceKm = record?.bestDistanceKm,
+                        useMiles = useMiles,
+                    )
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Button(
+                        onClick = {
+                            Scoring.shareToSocialApps(
+                                context = context,
+                                shareText = shareBody,
+                                title = "Share Postcard via Social Media, Email & More",
+                                subject = shareSubject,
+                            )
+                        },
+                        modifier = Modifier
+                            .weight(1.3f)
+                            .height(48.dp)
+                            .testTag("album_share_social_button"),
+                        shape = RoundedCornerShape(12.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = StampTerracotta,
+                            contentColor = OnAccentLight,
+                        ),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Share,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp),
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = "Share",
+                            style = MaterialTheme.typography.labelLarge,
+                            maxLines = 1,
+                        )
+                    }
+
+                    OutlinedButton(
+                        onClick = {
+                            Scoring.shareViaEmail(
+                                context = context,
+                                subject = shareSubject,
+                                body = shareBody,
+                            )
+                        },
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(48.dp)
+                            .testTag("album_share_email_button"),
+                        shape = RoundedCornerShape(12.dp),
+                        border = BorderStroke(1.2.dp, ForestGreen),
+                        colors = ButtonDefaults.outlinedButtonColors(
+                            containerColor = colors.surface,
+                            contentColor = ForestGreen,
+                        ),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Email,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp),
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = "Email",
+                            style = MaterialTheme.typography.labelLarge,
+                            maxLines = 1,
+                        )
                     }
                 }
             }

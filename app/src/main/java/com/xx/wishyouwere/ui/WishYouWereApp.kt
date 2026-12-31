@@ -306,9 +306,7 @@ fun WishYouWereApp() {
                         },
                         onOpenLeaderboard = { screen = Screen.DailyLeaderboard },
                         onPlayPractice = { region ->
-                            val allCards = repo.allCards(selectedMode)
-                            val filtered = if (region.isNullOrBlank()) allCards else allCards.filter { it.continent.equals(region, ignoreCase = true) }
-                            val practiceDeck = if (filtered.isNotEmpty()) filtered.shuffled().take(5) else repo.randomPracticeDeck(selectedMode, count = 5)
+                            val practiceDeck = repo.practiceDeckByRegion(selectedMode, region, count = 5)
                             screen = Screen.Play(
                                 deck = practiceDeck,
                                 startIndex = 0,
@@ -570,9 +568,7 @@ fun WishYouWereApp() {
                         onToggleFavorite = { id -> favoriteCardIds = storage.toggleFavoriteCard(id) },
                         onSelectMode = { switchMode(it) },
                         onPlayPractice = { region ->
-                            val allCards = repo.allCards(selectedMode)
-                            val filtered = if (region.isNullOrBlank()) allCards else allCards.filter { it.continent.equals(region, ignoreCase = true) }
-                            val practiceDeck = if (filtered.isNotEmpty()) filtered.shuffled().take(5) else repo.randomPracticeDeck(selectedMode, count = 5)
+                            val practiceDeck = repo.practiceDeckByRegion(selectedMode, region, count = 5)
                             screen = Screen.Play(
                                 deck = practiceDeck,
                                 startIndex = 0,

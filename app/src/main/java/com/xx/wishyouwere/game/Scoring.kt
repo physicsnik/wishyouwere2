@@ -83,9 +83,12 @@ object Scoring {
             appendLine(header)
             appendLine("$squares  $total / $maxPossible")
             appendLine("Avg error: ${formatDistance(avgDist, useMiles)}")
-            append("Stamped on WishYouWere")
+            appendLine("Stamped on WishYouWere")
+            append("Play on Google Play: $PLAY_STORE_URL")
         }
     }
+
+    const val PLAY_STORE_URL = "https://play.google.com/store/apps/details?id=com.xx.wishyouwere"
 
     fun buildSingleCardShareText(
         cardCity: String,
@@ -101,7 +104,32 @@ object Scoring {
             appendLine("💌 WishYouWere Postcard from $cardCity, $cardCountry!")
             appendLine("$emoji $score / 1000 pts ($stamp)")
             appendLine("Distance error: $distStr")
-            append("Can you beat my guess? Stamped on WishYouWere 🌍")
+            appendLine("Can you beat my guess? Stamped on WishYouWere 🌍")
+            append("Get WishYouWere on Google Play: $PLAY_STORE_URL")
+        }
+    }
+
+    fun buildAlbumCardShareText(
+        cardCity: String,
+        cardCountry: String,
+        cardFact: String,
+        bestScore: Int?,
+        bestDistanceKm: Double?,
+        useMiles: Boolean,
+    ): String {
+        return buildString {
+            appendLine("💌 WishYouWere Postcard: $cardCity, $cardCountry")
+            if (bestScore != null && bestDistanceKm != null) {
+                val emoji = ratingEmoji(bestScore)
+                val stamp = stampLabel(bestScore)
+                val distStr = formatDistance(bestDistanceKm, useMiles)
+                appendLine("$emoji Best Stamp: $bestScore / 1000 pts ($stamp · $distStr away)")
+            }
+            if (cardFact.isNotBlank()) {
+                appendLine("✨ $cardFact")
+            }
+            appendLine()
+            append("Explore & collect world postcards on Google Play: $PLAY_STORE_URL")
         }
     }
 
@@ -114,22 +142,57 @@ object Scoring {
     ): android.content.Intent {
         val shareText = buildSingleCardShareText(cardCity, cardCountry, score, distanceKm, useMiles)
         val sendIntent = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
+            putExtra(android.content.Intent.EXTRA_SUBJECT, "WishYouWere Postcard from $cardCity, $cardCountry")
             putExtra(android.content.Intent.EXTRA_TEXT, shareText)
             type = "text/plain"
         }
-        return android.content.Intent.createChooser(sendIntent, "Share Postcard via WhatsApp, WeChat, Messages...")
+        return android.content.Intent.createChooser(sendIntent, "Share Postcard via Social Media, Email & More")
     }
 
     fun shareToSocialApps(
         context: android.content.Context,
         shareText: String,
-        title: String = "Share via WhatsApp, WeChat, Messages...",
+        title: String = "Share via Social Media, Email & More",
+        subject: String? = null,
     ) {
         val sendIntent = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
+            if (!subject.isNullOrBlank()) {
+                putExtra(android.content.Intent.EXTRA_SUBJECT, subject)
+            }
             putExtra(android.content.Intent.EXTRA_TEXT, shareText)
             type = "text/plain"
         }
         val chooser = android.content.Intent.createChooser(sendIntent, title)
         runCatching { context.startActivity(chooser) }
+    }
+
+    fun shareViaEmail(
+        context: android.content.Context,
+        subject: String,
+        body: String,
+    ) {
+        val mailtoUri = android.net.Uri.parse(
+            "mailto:?subject=${android.net.Uri.encode(subject)}&body=${android.net.Uri.encode(body)}",
+        )
+        val emailIntent = android.content.Intent(android.content.Intent.ACTION_SENDTO, mailtoUri).apply {
+            putExtra(android.content.Intent.EXTRA_SUBJECT, subject)
+            putExtra(android.content.Intent.EXTRA_TEXT, body)
+        }
+        val started = runCatching {
+            if (emailIntent.resolveActivity(context.packageManager) != null) {
+                context.startActivity(android.content.Intent.createChooser(emailIntent, "Send Postcard via Email"))
+                true
+            } else {
+                false
+            }
+        }.getOrDefault(false)
+        if (!started) {
+            shareToSocialApps(
+                context = context,
+                shareText = body,
+                title = "Share Postcard via Email or Social Media",
+                subject = subject,
+            )
+        }
     }
 }

@@ -201,4 +201,32 @@ class GameLogicTest {
         }
         assertEquals(50, seenIds.size)
     }
+
+    @Test
+    fun testRegionMatchingForPracticeAndAlbum() {
+        assertTrue(com.xx.wishyouwere.data.PostcardRepository.matchesRegion("North America", "Americas"))
+        assertTrue(com.xx.wishyouwere.data.PostcardRepository.matchesRegion("South America", "Americas"))
+        assertFalse(com.xx.wishyouwere.data.PostcardRepository.matchesRegion("Europe", "Americas"))
+        assertFalse(com.xx.wishyouwere.data.PostcardRepository.matchesRegion("Asia", "Americas"))
+        assertTrue(com.xx.wishyouwere.data.PostcardRepository.matchesRegion("Europe", "Europe"))
+        assertTrue(com.xx.wishyouwere.data.PostcardRepository.matchesRegion("Oceania", "All"))
+        assertTrue(com.xx.wishyouwere.data.PostcardRepository.matchesRegion("Africa", null))
+    }
+
+    @Test
+    fun testAlbumCardShareTextIncludesPlayStoreLink() {
+        val text = Scoring.buildAlbumCardShareText(
+            cardCity = "Kyoto",
+            cardCountry = "Japan",
+            cardFact = "Home to over 1,600 Buddhist temples.",
+            bestScore = 940,
+            bestDistanceKm = 18.2,
+            useMiles = false,
+        )
+        assertTrue(text.contains("Kyoto"))
+        assertTrue(text.contains("Japan"))
+        assertTrue(text.contains("940 / 1000 pts"))
+        assertTrue(text.contains("Home to over 1,600 Buddhist temples."))
+        assertTrue(text.contains(Scoring.PLAY_STORE_URL))
+    }
 }
