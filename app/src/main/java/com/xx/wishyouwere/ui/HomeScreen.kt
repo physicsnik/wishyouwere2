@@ -32,6 +32,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.CloudDone
 import androidx.compose.material.icons.filled.CloudDownload
 import androidx.compose.material.icons.filled.CloudOff
@@ -47,6 +48,7 @@ import androidx.compose.material.icons.filled.LocalFireDepartment
 import androidx.compose.material.icons.filled.LocalGasStation
 import androidx.compose.material.icons.filled.MarkEmailRead
 import androidx.compose.material.icons.filled.Public
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.Timer
@@ -58,6 +60,7 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -89,26 +92,36 @@ import com.xx.wishyouwere.auth.GoogleSignInButton
 import com.xx.wishyouwere.data.DailyIssueProgress
 import com.xx.wishyouwere.data.GameStorage
 import com.xx.wishyouwere.data.PersistedModeState
+import com.xx.wishyouwere.data.PopularityFilter
+import com.xx.wishyouwere.data.PostcardEntry
 import com.xx.wishyouwere.data.PostcardMode
+import com.xx.wishyouwere.data.PostcardRepository
 import com.xx.wishyouwere.data.ScheduledIssue
+import com.xx.wishyouwere.data.SeasonalCollection
 import com.xx.wishyouwere.data.ThemedDeckPack
 import com.xx.wishyouwere.game.JourneyExpedition
 import com.xx.wishyouwere.game.Scoring
+import com.xx.wishyouwere.ui.components.DailyArchiveCalendarDialog
 import com.xx.wishyouwere.ui.components.PostcardModeToggle
 import com.xx.wishyouwere.ui.theme.AmberGold
 import com.xx.wishyouwere.ui.theme.AppThemeStyle
 import com.xx.wishyouwere.ui.theme.ForestGreen
 import com.xx.wishyouwere.ui.theme.OnAccentLight
 import com.xx.wishyouwere.ui.theme.StampTerracotta
+import java.time.LocalDate
 
 @Composable
 fun HomeScreen(
     selectedMode: PostcardMode,
     issue: ScheduledIssue,
     totalCardsInCatalog: Int,
+    allCards: List<PostcardEntry> = emptyList(),
+    epochDate: LocalDate = LocalDate.of(2026, 12, 25),
+    today: LocalDate = LocalDate.now(),
     modeState: PersistedModeState,
     dailyProgress: DailyIssueProgress?,
     useMiles: Boolean,
+    popularityFilter: PopularityFilter = PopularityFilter.BALANCED,
     soundEnabled: Boolean = true,
     dailyReminderEnabled: Boolean = false,
     streakFreezes: Int = 1,
@@ -122,6 +135,7 @@ fun HomeScreen(
     isCloudSyncBusy: Boolean = false,
     currentThemeStyle: AppThemeStyle = AppThemeStyle.PARCHMENT,
     onSelectMode: (PostcardMode) -> Unit,
+    onSelectPopularityFilter: (PopularityFilter) -> Unit = {},
     onToggleUnits: () -> Unit,
     onToggleSound: () -> Unit = {},
     onToggleDailyReminder: (Boolean) -> Unit = {},
@@ -130,9 +144,12 @@ fun HomeScreen(
     onSelectThemeStyle: (AppThemeStyle) -> Unit = {},
     onPlayDaily: () -> Unit,
     onViewDailySummary: () -> Unit,
+    onPlayArchiveDate: (LocalDate) -> Unit = {},
     onOpenLeaderboard: () -> Unit = {},
     onPlayPractice: (String?) -> Unit,
+    onPlayWeakestCards: () -> Unit = {},
     onPlayThemedDeck: (ThemedDeckPack) -> Unit = {},
+    onPlaySeasonalCollection: (SeasonalCollection) -> Unit = {},
     onPlayJourney: (JourneyExpedition) -> Unit = {},
     onPlaySurvival: () -> Unit = {},
     onPlayWeeklyTournament: () -> Unit = {},
@@ -155,6 +172,7 @@ fun HomeScreen(
     val dailyDone = dailyProgress?.completed == true
     val dailyCount = dailyProgress?.results?.size ?: 0
     val albumCount = modeState.album.size
+    val weakestCount = remember(modeState.album) { PostcardRepository.weakestCardsCount(modeState.album) }
     val regions = listOf(
         "All",
         "Europe",
@@ -170,6 +188,7 @@ fun HomeScreen(
     var selectedRegion by rememberSaveable { mutableStateOf("All") }
     var showChallengeDialog by rememberSaveable { mutableStateOf(false) }
     var showCloudDialog by rememberSaveable { mutableStateOf(false) }
+    var showArchiveDialog by rememberSaveable { mutableStateOf(false) }
     var challengeInput by rememberSaveable { mutableStateOf("") }
     var titleClickCount by remember { mutableIntStateOf(0) }
     var lastTitleClickTime by remember { mutableLongStateOf(0L) }
@@ -475,6 +494,7 @@ fun HomeScreen(
                             dailyCount = dailyCount,
                             onPlayDaily = onPlayDaily,
                             onViewDailySummary = onViewDailySummary,
+                            onOpenArchive = { showArchiveDialog = true },
                             onOpenLeaderboard = onOpenLeaderboard,
                         )
 
@@ -488,6 +508,12 @@ fun HomeScreen(
                             onOpenWeeklyLeaderboard = onOpenWeeklyLeaderboard,
                             onPlayJourney = onPlayJourney,
                         )
+
+                        SeasonalCollectionsSection(
+                            allCards = allCards,
+                            album = modeState.album,
+                            onPlaySeasonalCollection = onPlaySeasonalCollection,
+                        )
                     }
 
                     // Right Column: Play Modes & Exploration Hub
@@ -498,8 +524,13 @@ fun HomeScreen(
                         PracticeRegionSection(
                             regions = regions,
                             selectedRegion = selectedRegion,
+                            popularityFilter = popularityFilter,
+                            stampedCount = albumCount,
+                            weakestCount = weakestCount,
                             onSelectRegion = { selectedRegion = it },
+                            onSelectPopularityFilter = onSelectPopularityFilter,
                             onPlayPractice = onPlayPractice,
+                            onPlayWeakestCards = onPlayWeakestCards,
                         )
 
                         ThemedDecksSection(
@@ -540,6 +571,7 @@ fun HomeScreen(
                     dailyCount = dailyCount,
                     onPlayDaily = onPlayDaily,
                     onViewDailySummary = onViewDailySummary,
+                    onOpenArchive = { showArchiveDialog = true },
                     onOpenLeaderboard = onOpenLeaderboard,
                 )
 
@@ -558,11 +590,24 @@ fun HomeScreen(
 
                 Spacer(modifier = Modifier.height(14.dp))
 
+                SeasonalCollectionsSection(
+                    allCards = allCards,
+                    album = modeState.album,
+                    onPlaySeasonalCollection = onPlaySeasonalCollection,
+                )
+
+                Spacer(modifier = Modifier.height(14.dp))
+
                 PracticeRegionSection(
                     regions = regions,
                     selectedRegion = selectedRegion,
+                    popularityFilter = popularityFilter,
+                    stampedCount = albumCount,
+                    weakestCount = weakestCount,
                     onSelectRegion = { selectedRegion = it },
+                    onSelectPopularityFilter = onSelectPopularityFilter,
                     onPlayPractice = onPlayPractice,
+                    onPlayWeakestCards = onPlayWeakestCards,
                 )
 
                 Spacer(modifier = Modifier.height(14.dp))
@@ -757,6 +802,26 @@ fun HomeScreen(
                 },
             )
         }
+
+        if (showArchiveDialog) {
+            val completedDates = remember(modeState.dailyHistory) {
+                modeState.dailyHistory.filterValues { it.completed }.keys
+            }
+            val inProgressDates = remember(modeState.dailyHistory) {
+                modeState.dailyHistory.filterValues { !it.completed && it.results.isNotEmpty() }.keys
+            }
+            DailyArchiveCalendarDialog(
+                epochDate = epochDate,
+                today = today,
+                completedDates = completedDates,
+                inProgressDates = inProgressDates,
+                onSelectDate = { picked ->
+                    showArchiveDialog = false
+                    onPlayArchiveDate(picked)
+                },
+                onDismiss = { showArchiveDialog = false },
+            )
+        }
     }
 }
 
@@ -861,6 +926,7 @@ private fun DailyHeroCard(
     dailyCount: Int,
     onPlayDaily: () -> Unit,
     onViewDailySummary: () -> Unit,
+    onOpenArchive: () -> Unit,
     onOpenLeaderboard: () -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
@@ -1000,19 +1066,53 @@ private fun DailyHeroCard(
 
             Spacer(modifier = Modifier.height(10.dp))
 
-            OutlinedButton(
-                onClick = onOpenLeaderboard,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(48.dp)
-                    .testTag("daily_leaderboard_button"),
-                shape = RoundedCornerShape(12.dp),
-                border = BorderStroke(1.dp, colors.outline),
-                colors = ButtonDefaults.outlinedButtonColors(containerColor = colors.surface),
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Icon(Icons.Filled.EmojiEvents, contentDescription = null, tint = AmberGold, modifier = Modifier.size(18.dp))
-                Spacer(modifier = Modifier.width(8.dp))
-                Text("Daily Global Leaderboard", color = colors.onSurface, style = MaterialTheme.typography.labelLarge)
+                OutlinedButton(
+                    onClick = onOpenLeaderboard,
+                    modifier = Modifier
+                        .weight(1.25f)
+                        .height(48.dp)
+                        .testTag("daily_leaderboard_button"),
+                    shape = RoundedCornerShape(12.dp),
+                    contentPadding = PaddingValues(horizontal = 8.dp),
+                    border = BorderStroke(1.dp, colors.outline),
+                    colors = ButtonDefaults.outlinedButtonColors(containerColor = colors.surface),
+                ) {
+                    Icon(Icons.Filled.EmojiEvents, contentDescription = null, tint = AmberGold, modifier = Modifier.size(16.dp))
+                    Spacer(modifier = Modifier.width(5.dp))
+                    Text(
+                        text = "Leaderboard",
+                        color = colors.onSurface,
+                        style = MaterialTheme.typography.labelMedium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+
+                OutlinedButton(
+                    onClick = onOpenArchive,
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(48.dp)
+                        .testTag("daily_archive_button"),
+                    shape = RoundedCornerShape(12.dp),
+                    contentPadding = PaddingValues(horizontal = 8.dp),
+                    border = BorderStroke(1.dp, colors.outline),
+                    colors = ButtonDefaults.outlinedButtonColors(containerColor = colors.surface),
+                ) {
+                    Icon(Icons.Filled.CalendarMonth, contentDescription = null, tint = textAccent, modifier = Modifier.size(16.dp))
+                    Spacer(modifier = Modifier.width(5.dp))
+                    Text(
+                        text = "Archive",
+                        color = colors.onSurface,
+                        style = MaterialTheme.typography.labelMedium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
             }
         }
     }
@@ -1022,8 +1122,13 @@ private fun DailyHeroCard(
 private fun PracticeRegionSection(
     regions: List<String>,
     selectedRegion: String,
+    popularityFilter: PopularityFilter,
+    stampedCount: Int,
+    weakestCount: Int,
     onSelectRegion: (String) -> Unit,
+    onSelectPopularityFilter: (PopularityFilter) -> Unit,
     onPlayPractice: (String?) -> Unit,
+    onPlayWeakestCards: () -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
     Surface(
@@ -1038,8 +1143,21 @@ private fun PracticeRegionSection(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 modifier = Modifier.fillMaxWidth(),
             ) {
-                Text("Practice by Region", style = MaterialTheme.typography.titleMedium, color = colors.onSurface, fontWeight = FontWeight.Bold)
-                Text(selectedRegion, style = MaterialTheme.typography.labelSmall, color = colors.primary)
+                Text(
+                    text = "Practice & Drills",
+                    style = MaterialTheme.typography.titleMedium,
+                    color = colors.onSurface,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
+                Text(
+                    text = "$selectedRegion · ${popularityFilter.shortLabel}",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = colors.primary,
+                    maxLines = 1,
+                )
             }
 
             Spacer(modifier = Modifier.height(10.dp))
@@ -1072,21 +1190,216 @@ private fun PracticeRegionSection(
                 }
             }
 
+            Spacer(modifier = Modifier.height(12.dp))
+
+            // Popularity Mix Toggle (Classic Hits | Balanced | Hidden Gems)
+            Text(
+                text = "DESTINATION MIX",
+                style = MaterialTheme.typography.labelSmall,
+                color = colors.onSurfaceVariant,
+                fontWeight = FontWeight.Bold,
+                letterSpacing = 0.6.sp,
+            )
+            Spacer(modifier = Modifier.height(6.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                PopularityFilter.entries.forEach { filter ->
+                    val selected = popularityFilter == filter
+                    Surface(
+                        modifier = Modifier
+                            .weight(1f)
+                            .minimumInteractiveComponentSize()
+                            .clip(RoundedCornerShape(10.dp))
+                            .clickable { onSelectPopularityFilter(filter) }
+                            .testTag("popularity_filter_${filter.key}"),
+                        shape = RoundedCornerShape(10.dp),
+                        color = if (selected) ForestGreen.copy(alpha = 0.16f) else colors.background,
+                        border = BorderStroke(1.dp, if (selected) ForestGreen else colors.outline),
+                    ) {
+                        Text(
+                            text = "${filter.emoji} ${filter.shortLabel}",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                            color = if (selected) colors.secondary else colors.onSurface,
+                            textAlign = TextAlign.Center,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(horizontal = 4.dp, vertical = 10.dp),
+                        )
+                    }
+                }
+            }
+
             Spacer(modifier = Modifier.height(14.dp))
 
-            OutlinedButton(
-                onClick = { onPlayPractice(if (selectedRegion == "All") null else selectedRegion) },
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                OutlinedButton(
+                    onClick = { onPlayPractice(if (selectedRegion == "All") null else selectedRegion) },
+                    modifier = Modifier
+                        .weight(1.1f)
+                        .height(48.dp)
+                        .testTag("start_practice_button"),
+                    shape = RoundedCornerShape(12.dp),
+                    contentPadding = PaddingValues(horizontal = 8.dp),
+                    border = BorderStroke(1.dp, colors.outline),
+                    colors = ButtonDefaults.outlinedButtonColors(containerColor = colors.surface),
+                ) {
+                    Icon(Icons.Filled.Explore, contentDescription = null, tint = colors.onSurface, modifier = Modifier.size(16.dp))
+                    Spacer(modifier = Modifier.width(5.dp))
+                    Text(
+                        text = "Practice Round",
+                        color = colors.onSurface,
+                        style = MaterialTheme.typography.labelMedium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+
+                if (stampedCount > 0) {
+                    OutlinedButton(
+                        onClick = onPlayWeakestCards,
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(48.dp)
+                            .testTag("review_misses_button"),
+                        shape = RoundedCornerShape(12.dp),
+                        contentPadding = PaddingValues(horizontal = 8.dp),
+                        border = BorderStroke(1.dp, StampTerracotta.copy(alpha = 0.75f)),
+                        colors = ButtonDefaults.outlinedButtonColors(containerColor = StampTerracotta.copy(alpha = 0.08f)),
+                    ) {
+                        Icon(Icons.Filled.Refresh, contentDescription = null, tint = colors.primary, modifier = Modifier.size(16.dp))
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text(
+                            text = if (weakestCount > 0) "Misses ($weakestCount)" else "Weakest Drill",
+                            color = colors.primary,
+                            style = MaterialTheme.typography.labelMedium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SeasonalCollectionsSection(
+    allCards: List<PostcardEntry>,
+    album: Map<String, com.xx.wishyouwere.data.AlbumRecord>,
+    onPlaySeasonalCollection: (SeasonalCollection) -> Unit,
+) {
+    val colors = MaterialTheme.colorScheme
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(18.dp),
+        color = colors.surface,
+        border = BorderStroke(1.dp, colors.outline),
+    ) {
+        Column(modifier = Modifier.padding(vertical = 16.dp)) {
+            Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(48.dp)
-                    .testTag("start_practice_button"),
-                shape = RoundedCornerShape(12.dp),
-                border = BorderStroke(1.dp, colors.outline),
-                colors = ButtonDefaults.outlinedButtonColors(containerColor = colors.surface),
+                    .padding(horizontal = 16.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                Icon(Icons.Filled.Explore, contentDescription = null, tint = colors.onSurface, modifier = Modifier.size(18.dp))
-                Spacer(modifier = Modifier.width(8.dp))
-                Text("Start Practice Round", color = colors.onSurface, style = MaterialTheme.typography.labelLarge)
+                Text(
+                    text = "Seasonal Stamp Collections",
+                    style = MaterialTheme.typography.titleMedium,
+                    color = colors.onSurface,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
+                Text(
+                    text = "Passport Seals",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = AmberGold,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                )
+            }
+
+            Spacer(modifier = Modifier.height(10.dp))
+
+            LazyRow(
+                contentPadding = PaddingValues(horizontal = 16.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                items(SeasonalCollection.entries, key = { it.id }) { collection ->
+                    val (stamped, target) = remember(allCards, album, collection) {
+                        PostcardRepository.seasonalProgress(allCards, album, collection)
+                    }
+                    val unlocked = stamped >= target
+                    val pct = (stamped.toFloat() / target.coerceAtLeast(1).toFloat()).coerceIn(0f, 1f)
+
+                    Surface(
+                        modifier = Modifier
+                            .width(178.dp)
+                            .clip(RoundedCornerShape(14.dp))
+                            .clickable { onPlaySeasonalCollection(collection) }
+                            .testTag("seasonal_collection_${collection.id}"),
+                        shape = RoundedCornerShape(14.dp),
+                        color = if (unlocked) AmberGold.copy(alpha = 0.12f) else colors.background,
+                        border = BorderStroke(1.dp, if (unlocked) AmberGold else colors.outline),
+                    ) {
+                        Column(modifier = Modifier.padding(12.dp)) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(collection.emoji, style = MaterialTheme.typography.headlineSmall)
+                                Surface(
+                                    shape = RoundedCornerShape(999.dp),
+                                    color = if (unlocked) ForestGreen else colors.surface,
+                                    border = BorderStroke(0.8.dp, if (unlocked) ForestGreen else colors.outline),
+                                ) {
+                                    Text(
+                                        text = if (unlocked) "SEALED ✓" else "$stamped/$target",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        color = if (unlocked) OnAccentLight else colors.onSurfaceVariant,
+                                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
+                                    )
+                                }
+                            }
+                            Spacer(modifier = Modifier.height(6.dp))
+                            Text(
+                                text = collection.title,
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = colors.onSurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Text(
+                                text = collection.subtitle,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = colors.onSurfaceVariant,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Spacer(modifier = Modifier.height(8.dp))
+                            LinearProgressIndicator(
+                                progress = { pct },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(5.dp)
+                                    .clip(RoundedCornerShape(999.dp)),
+                                color = if (unlocked) ForestGreen else AmberGold,
+                                trackColor = colors.surfaceVariant,
+                            )
+                        }
+                    }
+                }
             }
         }
     }

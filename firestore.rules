@@ -89,7 +89,7 @@ service cloud.firestore {
              ]) &&
              entry.keys().hasOnly([
                'playerName', 'hostRole', 'ready', 'finished',
-               'cardsCompleted', 'totalScore', 'avgDistanceKm'
+               'cardsCompleted', 'totalScore', 'avgDistanceKm', 'reaction'
              ]) &&
              entry.playerName is string && entry.playerName.size() >= 1 && entry.playerName.size() <= 32 &&
              entry.hostRole is bool &&
@@ -97,7 +97,8 @@ service cloud.firestore {
              entry.finished is bool &&
              entry.cardsCompleted is int && entry.cardsCompleted >= 0 && entry.cardsCompleted <= 10 &&
              entry.totalScore is int && entry.totalScore >= 0 && entry.totalScore <= 15000 &&
-             entry.avgDistanceKm is number && entry.avgDistanceKm >= 0 && entry.avgDistanceKm <= 25000;
+             entry.avgDistanceKm is number && entry.avgDistanceKm >= 0 && entry.avgDistanceKm <= 25000 &&
+             (!('reaction' in entry) || (entry.reaction is string && entry.reaction.size() <= 16));
     }
 
     function isValidOnlineRoom(data) {

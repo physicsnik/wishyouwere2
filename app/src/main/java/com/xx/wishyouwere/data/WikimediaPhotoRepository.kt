@@ -61,6 +61,27 @@ class WikimediaPhotoRepository(private val context: Context) {
         "wikimedia", "wikipedia", "pdf", "drawing", "sketch", "painting",
     )
 
+    private val inFlightPrefetches = ConcurrentHashMap.newKeySet<String>()
+
+    /**
+     * Silently warms the disk cache and candidate list for the upcoming postcard in Real Photos
+     * mode so advancing to the next card renders without network pauses.
+     */
+    suspend fun prefetchPhoto(card: PostcardEntry) {
+        if (!inFlightPrefetches.add(card.id)) return
+        try {
+            withContext(Dispatchers.IO) {
+                val cardDir = File(cacheRoot, card.id)
+                val cachedImg = File(cardDir, "photo_0.img")
+                val cachedMeta = File(cardDir, "photo_0.meta.json")
+                if (cachedImg.exists() && cachedMeta.exists()) return@withContext
+                runCatching { loadPhoto(card = card, candidateIndex = 0, forceNetworkRefresh = false) }
+            }
+        } finally {
+            inFlightPrefetches.remove(card.id)
+        }
+    }
+
     suspend fun loadPhoto(
         card: PostcardEntry,
         candidateIndex: Int = 0,

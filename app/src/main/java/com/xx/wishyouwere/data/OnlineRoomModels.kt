@@ -15,6 +15,8 @@ enum class RoomStatus {
     }
 }
 
+val ONLINE_ROOM_REACTIONS = listOf("🎯", "🧭", "😅", "🔥", "✈️", "👏")
+
 @Keep
 data class PlayerRoomProgress(
     val playerId: String = "",
@@ -25,6 +27,7 @@ data class PlayerRoomProgress(
     val cardsCompleted: Int = 0,
     val totalScore: Int = 0,
     val avgDistanceKm: Double = 0.0,
+    val reaction: String = "",
 )
 
 @Keep

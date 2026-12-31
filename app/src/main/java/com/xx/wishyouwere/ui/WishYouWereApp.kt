@@ -38,6 +38,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.credentials.CredentialManager
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewmodel.compose.viewModel
 import com.google.firebase.Firebase
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.auth
@@ -67,13 +69,14 @@ import kotlinx.coroutines.launch
 import java.time.LocalDate
 import kotlin.random.Random
 
-private sealed class Screen {
+internal sealed class Screen {
     data object Home : Screen()
     data class Play(
         val deck: List<PostcardEntry>,
         val startIndex: Int,
         val initialResults: List<CardGuessResult>,
         val isDaily: Boolean,
+        val isArchiveReplay: Boolean = false,
         val issueNumber: Int?,
         val dateIso: String,
         val title: String? = null,
@@ -126,6 +129,18 @@ data class PassAndPlayState(
     val scores: List<PlayerScore>,
 )
 
+internal class AppSessionViewModel : ViewModel() {
+    private var initialized = false
+    val screenState = mutableStateOf<Screen>(Screen.Home)
+
+    fun ensureInitialized(isFirstRunDone: Boolean) {
+        if (!initialized) {
+            initialized = true
+            screenState.value = if (isFirstRunDone) Screen.Home else Screen.Onboarding
+        }
+    }
+}
+
 @Composable
 fun WishYouWereApp(
     deepLinkUri: Uri? = null,
@@ -166,6 +181,7 @@ fun WishYouWereApp(
     }
 
     var selectedMode by remember { mutableStateOf(storage.getSelectedMode()) }
+    var popularityFilter by remember { mutableStateOf(storage.getPopularityFilter()) }
     var useMiles by remember { mutableStateOf(storage.getUseMiles()) }
     var soundEnabled by remember { mutableStateOf(storage.getSoundEnabled()) }
     var dailyReminderEnabled by remember { mutableStateOf(storage.getDailyReminderEnabled()) }
@@ -186,12 +202,10 @@ fun WishYouWereApp(
     var onlineBusy by remember { mutableStateOf(false) }
     var onlineError by remember { mutableStateOf<String?>(null) }
 
-    // Auto-launch Onboarding walkthrough on first install
-    var screen by remember {
-        mutableStateOf<Screen>(
-            if (storage.isFirstRunDone()) Screen.Home else Screen.Onboarding,
-        )
-    }
+    // Retain active screen in ViewModel so configuration changes never bounce gameplay back to Home
+    val sessionVm: AppSessionViewModel = viewModel()
+    remember(sessionVm) { sessionVm.ensureInitialized(storage.isFirstRunDone()) }
+    var screen by sessionVm.screenState
 
     LaunchedEffect(deepLinkUri) {
         val uri = deepLinkUri ?: return@LaunchedEffect
@@ -244,6 +258,7 @@ fun WishYouWereApp(
         com.xx.wishyouwere.game.AudioEffects.isSoundEnabled = soundEnabled
     }
 
+    val epochDate = remember { repo.scheduleEpochDate() }
     val dailyPair = remember(selectedMode, today) { repo.dailyIssue(selectedMode, today) }
     val dailyIssue = dailyPair.first
     val dailyDeck = dailyPair.second
@@ -341,9 +356,13 @@ fun WishYouWereApp(
                         selectedMode = selectedMode,
                         issue = dailyIssue,
                         totalCardsInCatalog = repo.allCards(selectedMode).size,
+                        allCards = repo.allCards(selectedMode),
+                        epochDate = epochDate,
+                        today = today,
                         modeState = modeState,
                         dailyProgress = dailyProgress,
                         useMiles = useMiles,
+                        popularityFilter = popularityFilter,
                         soundEnabled = soundEnabled,
                         dailyReminderEnabled = dailyReminderEnabled,
                         streakFreezes = streakFreezes,
@@ -357,6 +376,10 @@ fun WishYouWereApp(
                         isCloudSyncBusy = isCloudSyncBusy,
                         currentThemeStyle = currentThemeStyle,
                         onSelectMode = { switchMode(it) },
+                        onSelectPopularityFilter = { nextFilter ->
+                            popularityFilter = nextFilter
+                            storage.setPopularityFilter(nextFilter)
+                        },
                         onToggleUnits = {
                             useMiles = !useMiles
                             storage.setUseMiles(useMiles)
@@ -394,6 +417,7 @@ fun WishYouWereApp(
                                 startIndex = firstUnanswered,
                                 initialResults = existing,
                                 isDaily = true,
+                                isArchiveReplay = false,
                                 issueNumber = dailyIssue.issueNumber,
                                 dateIso = todayIso,
                             )
@@ -407,9 +431,30 @@ fun WishYouWereApp(
                                 )
                             }
                         },
+                        onPlayArchiveDate = { archiveDate ->
+                            val isTodayDate = archiveDate == today
+                            val (archIssue, archDeck) = repo.dailyIssue(selectedMode, archiveDate)
+                            val archIso = archiveDate.toString()
+                            val existing = modeState.dailyHistory[archIso]?.results ?: emptyList()
+                            val firstUnanswered = if (modeState.dailyHistory[archIso]?.completed == true) {
+                                0
+                            } else {
+                                archDeck.indexOfFirst { c -> existing.none { it.cardId == c.id } }.coerceAtLeast(0)
+                            }
+                            screen = Screen.Play(
+                                deck = archDeck,
+                                startIndex = firstUnanswered,
+                                initialResults = if (modeState.dailyHistory[archIso]?.completed == true) emptyList() else existing,
+                                isDaily = true,
+                                isArchiveReplay = !isTodayDate,
+                                issueNumber = archIssue.issueNumber,
+                                dateIso = archIso,
+                                title = if (isTodayDate) null else "Archive #${archIssue.issueNumber} ($archIso)",
+                            )
+                        },
                         onOpenLeaderboard = { screen = Screen.DailyLeaderboard },
                         onPlayPractice = { region ->
-                            val practiceDeck = repo.practiceDeckByRegion(selectedMode, region, count = 5)
+                            val practiceDeck = repo.practiceDeckByRegion(selectedMode, region, count = 5, filter = popularityFilter)
                             screen = Screen.Play(
                                 deck = practiceDeck,
                                 startIndex = 0,
@@ -417,11 +462,23 @@ fun WishYouWereApp(
                                 isDaily = false,
                                 issueNumber = null,
                                 dateIso = todayIso,
-                                title = if (region.isNullOrBlank()) "Practice" else "$region Practice",
+                                title = if (region.isNullOrBlank()) "Practice · ${popularityFilter.shortLabel}" else "$region · ${popularityFilter.shortLabel}",
+                            )
+                        },
+                        onPlayWeakestCards = {
+                            val drillDeck = repo.weakestCardsDeck(selectedMode, modeState.album, count = 5)
+                            screen = Screen.Play(
+                                deck = drillDeck,
+                                startIndex = 0,
+                                initialResults = emptyList(),
+                                isDaily = false,
+                                issueNumber = null,
+                                dateIso = todayIso,
+                                title = "🎯 Review Misses",
                             )
                         },
                         onPlayThemedDeck = { pack ->
-                            val deck = repo.themedDeck(selectedMode, pack, count = 5)
+                            val deck = repo.themedDeck(selectedMode, pack, count = 5, filter = popularityFilter)
                             screen = Screen.Play(
                                 deck = deck,
                                 startIndex = 0,
@@ -431,6 +488,18 @@ fun WishYouWereApp(
                                 dateIso = todayIso,
                                 title = "${pack.emoji} ${pack.title}",
                                 isExpertMode = pack.isExpert,
+                            )
+                        },
+                        onPlaySeasonalCollection = { collection ->
+                            val deck = repo.seasonalDeck(selectedMode, collection, count = 5, filter = popularityFilter)
+                            screen = Screen.Play(
+                                deck = deck,
+                                startIndex = 0,
+                                initialResults = emptyList(),
+                                isDaily = false,
+                                issueNumber = null,
+                                dateIso = todayIso,
+                                title = "${collection.emoji} ${collection.title}",
                             )
                         },
                         onPlayJourney = { expedition ->
@@ -447,7 +516,7 @@ fun WishYouWereApp(
                             )
                         },
                         onPlaySurvival = {
-                            val deck = repo.survivalDeck(selectedMode)
+                            val deck = repo.survivalDeck(selectedMode, filter = popularityFilter)
                             screen = Screen.Play(
                                 deck = deck,
                                 startIndex = 0,
@@ -455,7 +524,7 @@ fun WishYouWereApp(
                                 isDaily = false,
                                 issueNumber = null,
                                 dateIso = todayIso,
-                                title = "Survival Fuel Run",
+                                title = "Survival · ${popularityFilter.shortLabel}",
                                 isSurvivalMode = true,
                             )
                         },
@@ -504,7 +573,7 @@ fun WishYouWereApp(
                         },
                         onPlayPassAndPlay = { screen = Screen.PassAndPlaySetup },
                         onPlaySpeedRun = {
-                            val deck = repo.randomPracticeDeck(selectedMode, count = 10)
+                            val deck = repo.randomPracticeDeck(selectedMode, count = 10, filter = popularityFilter)
                             screen = Screen.Play(
                                 deck = deck,
                                 startIndex = 0,
@@ -567,6 +636,7 @@ fun WishYouWereApp(
                         val pState = s.passAndPlayState
                         val roomCode = s.onlineRoomCode
                         var onlineRoomResults by remember(roomCode, s.deck) { mutableStateOf<List<CardGuessResult>>(emptyList()) }
+                        var dailySessionResults by remember(s.dateIso, s.deck, s.isArchiveReplay) { mutableStateOf(s.initialResults) }
                         PlayScreen(
                             deck = s.deck,
                             startIndex = s.startIndex,
@@ -605,18 +675,19 @@ fun WishYouWereApp(
                                     }
                                 }
                                 if (s.isDaily && s.issueNumber != null) {
-                                    val existing = modeState.dailyHistory[s.dateIso]?.results ?: s.initialResults
-                                    val updated = existing.filterNot { it.cardId == result.cardId } + result
+                                    val updated = dailySessionResults.filterNot { it.cardId == result.cardId } + result
+                                    dailySessionResults = updated
                                     modeState = storage.saveDailyProgress(
                                         mode = selectedMode,
                                         dateIso = s.dateIso,
                                         issueNumber = s.issueNumber,
                                         results = updated,
                                         completed = allDone,
+                                        isArchiveReplay = s.isArchiveReplay,
                                     )
                                     streakFreezes = storage.getStreakFreezes()
                                     WishYouWereWidgetProvider.refreshAll(context)
-                                    if (allDone) {
+                                    if (allDone && !s.isArchiveReplay) {
                                         postDailyToLeaderboardIfSignedIn(updated, s.issueNumber, s.dateIso)
                                     }
                                 } else {
@@ -661,7 +732,7 @@ fun WishYouWereApp(
                                         weeklyBestScore = storage.recordWeeklyScore(currentWeekKey, selectedMode, total)
                                         postWeeklyToLeaderboardIfSignedIn(total, avgDist)
                                     }
-                                    if (s.isDaily && s.issueNumber != null) {
+                                    if (s.isDaily && !s.isArchiveReplay && s.issueNumber != null) {
                                         postDailyToLeaderboardIfSignedIn(finalResults, s.issueNumber, s.dateIso)
                                     }
                                     val milestone = storage.checkPendingMilestone(selectedMode)
@@ -802,7 +873,7 @@ fun WishYouWereApp(
                         onToggleFavorite = { id -> favoriteCardIds = storage.toggleFavoriteCard(id) },
                         onSelectMode = { switchMode(it) },
                         onPlayPractice = { region ->
-                            val practiceDeck = repo.practiceDeckByRegion(selectedMode, region, count = 5)
+                            val practiceDeck = repo.practiceDeckByRegion(selectedMode, region, count = 5, filter = popularityFilter)
                             screen = Screen.Play(
                                 deck = practiceDeck,
                                 startIndex = 0,
@@ -811,6 +882,30 @@ fun WishYouWereApp(
                                 issueNumber = null,
                                 dateIso = todayIso,
                                 title = if (region.isNullOrBlank()) "Practice" else "$region Practice",
+                            )
+                        },
+                        onPlayWeakestCards = {
+                            val drillDeck = repo.weakestCardsDeck(selectedMode, modeState.album, count = 5)
+                            screen = Screen.Play(
+                                deck = drillDeck,
+                                startIndex = 0,
+                                initialResults = emptyList(),
+                                isDaily = false,
+                                issueNumber = null,
+                                dateIso = todayIso,
+                                title = "🎯 Review Misses",
+                            )
+                        },
+                        onPlaySeasonalCollection = { collection ->
+                            val deck = repo.seasonalDeck(selectedMode, collection, count = 5, filter = popularityFilter)
+                            screen = Screen.Play(
+                                deck = deck,
+                                startIndex = 0,
+                                initialResults = emptyList(),
+                                isDaily = false,
+                                issueNumber = null,
+                                dateIso = todayIso,
+                                title = "${collection.emoji} ${collection.title}",
                             )
                         },
                         onBack = { screen = Screen.Home },
@@ -1003,6 +1098,11 @@ fun WishYouWereApp(
                                                 res.onFailure { onlineError = it.localizedMessage }
                                             }
                                         },
+                                        onSendReaction = { emoji ->
+                                            scope.launch {
+                                                onlineRoomRepo.sendReaction(activeRoom.roomCode, activeRoom, emoji)
+                                            }
+                                        },
                                         onStartGame = {
                                             onlineBusy = true
                                             scope.launch {
@@ -1053,6 +1153,11 @@ fun WishYouWereApp(
                                         room = activeRoom,
                                         myPlayerId = user.uid,
                                         useMiles = useMiles,
+                                        onSendReaction = { emoji ->
+                                            scope.launch {
+                                                onlineRoomRepo.sendReaction(activeRoom.roomCode, activeRoom, emoji)
+                                            }
+                                        },
                                         onDone = { screen = Screen.Home },
                                     )
                                 } else {

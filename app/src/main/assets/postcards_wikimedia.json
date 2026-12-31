@@ -126,7 +126,7 @@
       "lat": 31.6243,
       "lon": -7.9936,
       "continent": "Africa",
-      "difficulty": 2,
+      "difficulty": 1,
       "year": 2026,
       "dateLabel": "08 Nov",
       "themes": [
@@ -312,7 +312,7 @@
       "lat": -13.1631,
       "lon": -72.545,
       "continent": "South America",
-      "difficulty": 2,
+      "difficulty": 1,
       "year": 2026,
       "dateLabel": "16 Jun",
       "themes": [
@@ -739,7 +739,7 @@
       "lat": -44.6716,
       "lon": 167.9256,
       "continent": "Oceania",
-      "difficulty": 2,
+      "difficulty": 1,
       "year": 2026,
       "dateLabel": "03 Feb",
       "themes": [
@@ -871,7 +871,7 @@
       "lat": 45.46,
       "lon": 9.19,
       "continent": "Europe",
-      "difficulty": 2,
+      "difficulty": 1,
       "year": 2026,
       "dateLabel": "26 Nov",
       "themes": [
@@ -914,7 +914,7 @@
       "lat": 39.47,
       "lon": -0.38,
       "continent": "Europe",
-      "difficulty": 2,
+      "difficulty": 1,
       "year": 2026,
       "dateLabel": "14 Jan",
       "themes": [
@@ -957,7 +957,7 @@
       "lat": 60.17,
       "lon": 24.94,
       "continent": "Europe",
-      "difficulty": 2,
+      "difficulty": 1,
       "year": 2026,
       "dateLabel": "22 Dec",
       "themes": [
@@ -1131,7 +1131,7 @@
       "lat": 51.38,
       "lon": -2.36,
       "continent": "Europe",
-      "difficulty": 2,
+      "difficulty": 1,
       "year": 2026,
       "dateLabel": "20 Dec",
       "themes": [
@@ -1174,7 +1174,7 @@
       "lat": 53.35,
       "lon": -6.26,
       "continent": "Europe",
-      "difficulty": 2,
+      "difficulty": 1,
       "year": 2026,
       "dateLabel": "26 Apr",
       "themes": [
@@ -1217,7 +1217,7 @@
       "lat": 15.8801,
       "lon": 108.338,
       "continent": "Asia",
-      "difficulty": 2,
+      "difficulty": 1,
       "year": 2026,
       "dateLabel": "22 Sep",
       "themes": [
@@ -1261,7 +1261,7 @@
       "lat": 43.71,
       "lon": 7.26,
       "continent": "Europe",
-      "difficulty": 2,
+      "difficulty": 1,
       "year": 2026,
       "dateLabel": "24 Dec",
       "themes": [
@@ -2177,7 +2177,7 @@
       "lat": 51.21,
       "lon": 3.22,
       "continent": "Europe",
-      "difficulty": 2,
+      "difficulty": 1,
       "year": 2026,
       "dateLabel": "09 Mar",
       "themes": [
@@ -2439,7 +2439,7 @@
       "lat": -6.1659,
       "lon": 39.2026,
       "continent": "Africa",
-      "difficulty": 2,
+      "difficulty": 1,
       "year": 2026,
       "dateLabel": "08 Dec",
       "themes": [
@@ -3313,7 +3313,7 @@
       "lat": 35.9,
       "lon": 14.51,
       "continent": "Europe",
-      "difficulty": 2,
+      "difficulty": 1,
       "year": 2026,
       "dateLabel": "22 Mar",
       "themes": [
@@ -3879,7 +3879,7 @@
       "lat": 43.73,
       "lon": 7.42,
       "continent": "Europe",
-      "difficulty": 2,
+      "difficulty": 1,
       "year": 2026,
       "dateLabel": "18 Jun",
       "themes": [
@@ -3922,7 +3922,7 @@
       "lat": 27.7172,
       "lon": 85.324,
       "continent": "Asia",
-      "difficulty": 2,
+      "difficulty": 1,
       "year": 2026,
       "dateLabel": "08 Apr",
       "themes": [

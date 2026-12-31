@@ -24,6 +24,13 @@ class GameStorage(context: Context) {
         prefs.edit().putString("selected_mode", mode.key).apply()
     }
 
+    fun getPopularityFilter(): PopularityFilter =
+        PopularityFilter.fromKey(prefs.getString("popularity_filter", PopularityFilter.BALANCED.key))
+
+    fun setPopularityFilter(filter: PopularityFilter) {
+        prefs.edit().putString("popularity_filter", filter.key).apply()
+    }
+
     fun getUseMiles(): Boolean = prefs.getBoolean("use_miles", false)
 
     fun setUseMiles(useMiles: Boolean) {
@@ -171,6 +178,7 @@ class GameStorage(context: Context) {
         issueNumber: Int,
         results: List<CardGuessResult>,
         completed: Boolean,
+        isArchiveReplay: Boolean = false,
     ): PersistedModeState {
         val current = loadModeState(mode)
         val updatedAlbum = current.album.toMutableMap()
@@ -196,31 +204,21 @@ class GameStorage(context: Context) {
             completed = completed,
         )
 
-        var nextStreak = current.streakCount
-        var lastDate = current.lastCompletedDate
-        if (completed && lastDate != dateIso) {
-            val today = runCatching { LocalDate.parse(dateIso) }.getOrNull()
-            val prevDate = lastDate?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
-            val gapDays = if (today != null && prevDate != null) ChronoUnit.DAYS.between(prevDate, today) else -1L
-            nextStreak = when {
-                gapDays == 1L -> current.streakCount + 1
-                gapDays == 2L && current.streakCount > 0 && getStreakFreezes() > 0 -> {
-                    // Auto-consume 1 Streak Freeze to preserve an active streak across a 1-day gap
-                    setStreakFreezes(getStreakFreezes() - 1)
-                    current.streakCount + 1
-                }
-                else -> 1
-            }
-            // Earn +1 Streak Freeze every 5-day streak milestone (up to MAX_STREAK_FREEZES)
-            if (nextStreak > 0 && nextStreak % 5 == 0 && getStreakFreezes() < MAX_STREAK_FREEZES) {
-                setStreakFreezes(getStreakFreezes() + 1)
-            }
-            lastDate = dateIso
+        val streakOutcome = resolveStreakUpdate(
+            currentStreak = current.streakCount,
+            lastCompletedDate = current.lastCompletedDate,
+            dateIso = dateIso,
+            completed = completed,
+            isArchiveReplay = isArchiveReplay,
+            availableFreezes = getStreakFreezes(),
+        )
+        if (streakOutcome.nextFreezes != getStreakFreezes()) {
+            setStreakFreezes(streakOutcome.nextFreezes)
         }
 
         val next = PersistedModeState(
-            streakCount = nextStreak,
-            lastCompletedDate = lastDate,
+            streakCount = streakOutcome.nextStreak,
+            lastCompletedDate = streakOutcome.nextLastCompletedDate,
             album = updatedAlbum,
             dailyHistory = updatedHistory,
         )
@@ -433,8 +431,51 @@ class GameStorage(context: Context) {
         return next
     }
 
+    data class StreakUpdateResult(
+        val nextStreak: Int,
+        val nextLastCompletedDate: String?,
+        val nextFreezes: Int,
+    )
+
     companion object {
         const val MAX_STREAK_FREEZES = 3
         const val BONUS_TRIVIA_REWARD = 100
+
+        /**
+         * Pure streak transition logic. Archive replays never modify today's streak,
+         * lastCompletedDate, or streak freeze balance.
+         */
+        fun resolveStreakUpdate(
+            currentStreak: Int,
+            lastCompletedDate: String?,
+            dateIso: String,
+            completed: Boolean,
+            isArchiveReplay: Boolean,
+            availableFreezes: Int,
+        ): StreakUpdateResult {
+            if (!completed || isArchiveReplay || lastCompletedDate == dateIso) {
+                return StreakUpdateResult(currentStreak, lastCompletedDate, availableFreezes)
+            }
+            var freezes = availableFreezes.coerceIn(0, MAX_STREAK_FREEZES)
+            val today = runCatching { LocalDate.parse(dateIso) }.getOrNull()
+            val prevDate = lastCompletedDate?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
+            val gapDays = if (today != null && prevDate != null) ChronoUnit.DAYS.between(prevDate, today) else -1L
+            val nextStreak = when {
+                gapDays == 1L -> currentStreak + 1
+                gapDays == 2L && currentStreak > 0 && freezes > 0 -> {
+                    freezes -= 1
+                    currentStreak + 1
+                }
+                else -> 1
+            }
+            if (nextStreak > 0 && nextStreak % 5 == 0 && freezes < MAX_STREAK_FREEZES) {
+                freezes += 1
+            }
+            return StreakUpdateResult(
+                nextStreak = nextStreak,
+                nextLastCompletedDate = dateIso,
+                nextFreezes = freezes,
+            )
+        }
     }
 }

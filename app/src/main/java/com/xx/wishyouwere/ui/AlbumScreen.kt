@@ -86,6 +86,7 @@ import com.xx.wishyouwere.data.GameStorage
 import com.xx.wishyouwere.data.PostcardEntry
 import com.xx.wishyouwere.data.PostcardMode
 import com.xx.wishyouwere.data.PostcardRepository
+import com.xx.wishyouwere.data.SeasonalCollection
 import com.xx.wishyouwere.game.LatLon
 import com.xx.wishyouwere.data.WikimediaPhotoMeta
 import com.xx.wishyouwere.data.WikimediaPhotoRepository
@@ -93,11 +94,13 @@ import com.xx.wishyouwere.game.GeoMath
 import com.xx.wishyouwere.game.PostcardShareRenderer
 import com.xx.wishyouwere.game.Scoring
 import com.xx.wishyouwere.ui.components.CancellationStamp
+import com.xx.wishyouwere.ui.components.ColoredMapPin
 import com.xx.wishyouwere.ui.components.MapArc
 import com.xx.wishyouwere.ui.components.PostcardModeToggle
 import com.xx.wishyouwere.ui.components.PostcardThumb
 import com.xx.wishyouwere.ui.components.PostcardVisual
 import com.xx.wishyouwere.ui.components.WorldMapCanvas
+import com.xx.wishyouwere.ui.components.footprintPinColor
 import com.xx.wishyouwere.ui.theme.AmberGold
 import com.xx.wishyouwere.ui.theme.ForestGreen
 import com.xx.wishyouwere.ui.theme.OnAccentLight
@@ -128,6 +131,8 @@ fun AlbumScreen(
     onToggleFavorite: (String) -> Unit = {},
     onSelectMode: (PostcardMode) -> Unit,
     onPlayPractice: ((String?) -> Unit)? = null,
+    onPlayWeakestCards: (() -> Unit)? = null,
+    onPlaySeasonalCollection: ((SeasonalCollection) -> Unit)? = null,
     onBack: () -> Unit,
 ) {
     val context = LocalContext.current
@@ -410,18 +415,25 @@ fun AlbumScreen(
                     }
                 }
 
-                // 2. Interactive Stamped World Atlas
+                // 2. Interactive Stamped World Footprint Map (color-coded by best score)
                 Column {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Text("STAMPED WORLD ATLAS", style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant, fontWeight = FontWeight.Bold, letterSpacing = 0.8.sp)
                         Text(
-                            text = if (stampedCards.isNotEmpty()) "Tap any pin · Pinch to zoom" else "Stamp postcards to fill",
+                            text = "WORLD FOOTPRINT MAP",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = colors.onSurfaceVariant,
+                            fontWeight = FontWeight.Bold,
+                            letterSpacing = 0.8.sp,
+                        )
+                        Text(
+                            text = if (stampedCards.isNotEmpty()) "Tap pin · Pinch zoom" else "Stamp cards to fill",
                             style = MaterialTheme.typography.labelSmall,
                             color = colors.secondary,
+                            maxLines = 1,
                         )
                     }
                     Spacer(modifier = Modifier.height(6.dp))
@@ -433,17 +445,37 @@ fun AlbumScreen(
                         border = BorderStroke(1.dp, colors.outline),
                         shadowElevation = 3.dp,
                     ) {
-                        val atlasPins = remember(stampedCards) {
-                            stampedCards.map { it.id to LatLon(it.lat, it.lon) }
+                        val coloredPins = remember(stampedCards, records) {
+                            stampedCards.map { card ->
+                                val score = records[card.id]?.bestScore ?: 0
+                                ColoredMapPin(
+                                    id = card.id,
+                                    latLon = LatLon(card.lat, card.lon),
+                                    color = footprintPinColor(score),
+                                )
+                            }
                         }
                         WorldMapCanvas(
                             interactive = true,
                             fitWorldInitially = true,
-                            stampedPins = atlasPins,
+                            coloredStampedPins = coloredPins,
                             onStampedPinTap = { tappedId ->
                                 inspectedCard = cards.firstOrNull { it.id == tappedId }
                             },
                         )
+                    }
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        val bullseyes = remember(records) { records.values.count { it.bestScore >= 900 } }
+                        val closeOnes = remember(records) { records.values.count { it.bestScore in 650..899 } }
+                        val farOnes = remember(records) { records.values.count { it.bestScore < 650 } }
+                        FootprintLegendChip(ForestGreen, "900+ ($bullseyes)")
+                        FootprintLegendChip(AmberGold, "650+ ($closeOnes)")
+                        FootprintLegendChip(StampTerracotta, "<650 ($farOnes)")
                     }
                 }
 
@@ -521,6 +553,29 @@ fun AlbumScreen(
                                         path = path,
                                         color = ForestGreen,
                                         style = Stroke(width = 3.5f, cap = StrokeCap.Round),
+                                    )
+                                }
+                            }
+                            if (records.isNotEmpty() && onPlayWeakestCards != null) {
+                                val weakCount = remember(records) { PostcardRepository.weakestCardsCount(records) }
+                                OutlinedButton(
+                                    onClick = onPlayWeakestCards,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .heightIn(min = 48.dp)
+                                        .testTag("album_review_misses_button"),
+                                    shape = RoundedCornerShape(12.dp),
+                                    contentPadding = PaddingValues(horizontal = 12.dp),
+                                    border = BorderStroke(1.dp, StampTerracotta.copy(alpha = 0.7f)),
+                                    colors = ButtonDefaults.outlinedButtonColors(containerColor = StampTerracotta.copy(alpha = 0.08f)),
+                                ) {
+                                    Text(
+                                        text = if (weakCount > 0) "🎯 Drill Weakest Cards ($weakCount misses)" else "🎯 Replay Lowest-Scoring Cards",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = FontWeight.Bold,
+                                        color = colors.primary,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
                                     )
                                 }
                             }
@@ -619,6 +674,72 @@ fun AlbumScreen(
                                     )
                                     Spacer(modifier = Modifier.height(4.dp))
                                     Text(c.city, style = MaterialTheme.typography.labelSmall, color = colors.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // 4b. Seasonal Stamp Collection Seals
+                Column {
+                    Text(
+                        text = "SEASONAL PASSPORT SEALS",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = colors.onSurfaceVariant,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = 0.8.sp,
+                    )
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        SeasonalCollection.entries.forEach { collection ->
+                            val (stamped, target) = remember(cards, records, collection) {
+                                PostcardRepository.seasonalProgress(cards, records, collection)
+                            }
+                            val unlocked = stamped >= target
+                            Surface(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .clickable(enabled = onPlaySeasonalCollection != null) {
+                                        onPlaySeasonalCollection?.invoke(collection)
+                                    },
+                                shape = RoundedCornerShape(14.dp),
+                                color = if (unlocked) AmberGold.copy(alpha = 0.12f) else colors.surface,
+                                border = BorderStroke(1.dp, if (unlocked) AmberGold else colors.outline),
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(12.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Text(
+                                        text = collection.emoji,
+                                        style = MaterialTheme.typography.headlineMedium,
+                                        modifier = Modifier.padding(end = 12.dp),
+                                    )
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = collection.badgeTitle,
+                                            style = MaterialTheme.typography.titleSmall,
+                                            fontWeight = FontWeight.Bold,
+                                            color = colors.onSurface,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                        Text(
+                                            text = "${collection.title} · $stamped / $target stamps",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = colors.onSurfaceVariant,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                    }
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Text(
+                                        text = if (unlocked) "SEALED ✓" else "PLAY",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        color = if (unlocked) ForestGreen else colors.primary,
+                                    )
                                 }
                             }
                         }
@@ -1272,5 +1393,24 @@ private fun AlbumDetailDialog(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun FootprintLegendChip(color: Color, label: String) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Box(
+            modifier = Modifier
+                .size(8.dp)
+                .clip(CircleShape)
+                .background(color),
+        )
+        Spacer(modifier = Modifier.width(4.dp))
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+        )
     }
 }

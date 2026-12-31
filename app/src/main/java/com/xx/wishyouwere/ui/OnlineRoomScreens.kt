@@ -2,6 +2,7 @@ package com.xx.wishyouwere.ui
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -37,6 +38,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -44,11 +46,14 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.xx.wishyouwere.data.ONLINE_ROOM_REACTIONS
 import com.xx.wishyouwere.data.OnlineRoom
 import com.xx.wishyouwere.data.PostcardMode
 import com.xx.wishyouwere.game.Scoring
@@ -299,6 +304,7 @@ fun RoomLobbyScreen(
     isBusy: Boolean = false,
     errorMsg: String? = null,
     onToggleReady: () -> Unit,
+    onSendReaction: (String) -> Unit = {},
     onStartGame: () -> Unit,
     onBack: () -> Unit,
 ) {
@@ -413,12 +419,23 @@ fun RoomLobbyScreen(
                                 }
                             }
                             Spacer(modifier = Modifier.width(10.dp))
-                            Column {
-                                Text(
-                                    text = if (p.playerId == myPlayerId) "${p.playerName} (You)" else p.playerName,
-                                    style = MaterialTheme.typography.titleMedium,
-                                    color = colors.onSurface,
-                                )
+                            Column(modifier = Modifier.weight(1f, fill = false)) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Text(
+                                        text = if (p.playerId == myPlayerId) "${p.playerName} (You)" else p.playerName,
+                                        style = MaterialTheme.typography.titleMedium,
+                                        color = colors.onSurface,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                    if (p.reaction.isNotBlank()) {
+                                        Spacer(modifier = Modifier.width(6.dp))
+                                        Text(
+                                            text = p.reaction,
+                                            style = MaterialTheme.typography.titleMedium,
+                                        )
+                                    }
+                                }
                                 if (p.hostRole) {
                                     Text("Host", style = MaterialTheme.typography.labelSmall, color = colors.primary)
                                 }
@@ -439,12 +456,18 @@ fun RoomLobbyScreen(
             }
         }
 
+        Spacer(modifier = Modifier.height(10.dp))
+        OnlineEmojiReactionBar(
+            activeReaction = me?.reaction.orEmpty(),
+            onSelectReaction = onSendReaction,
+        )
+
         if (errorMsg != null) {
             Spacer(modifier = Modifier.height(8.dp))
             Text(errorMsg, style = MaterialTheme.typography.bodySmall, color = colors.error)
         }
 
-        Spacer(modifier = Modifier.height(16.dp))
+        Spacer(modifier = Modifier.height(12.dp))
 
         if (isHost) {
             Button(
@@ -490,9 +513,11 @@ fun OnlineRoomSummaryScreen(
     room: OnlineRoom,
     myPlayerId: String,
     useMiles: Boolean,
+    onSendReaction: (String) -> Unit = {},
     onDone: () -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
+    val me = room.players.firstOrNull { it.playerId == myPlayerId }
     val ranked = room.players.sortedWith(
         compareByDescending<com.xx.wishyouwere.data.PlayerRoomProgress> { it.totalScore }
             .thenBy { it.avgDistanceKm },
@@ -582,16 +607,29 @@ fun OnlineRoomSummaryScreen(
                     ) {
                         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
                             Text(medal, style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(end = 12.dp))
-                            Column {
-                                Text(
-                                    text = if (p.playerId == myPlayerId) "${p.playerName} (You)" else p.playerName,
-                                    style = MaterialTheme.typography.titleMedium,
-                                    color = colors.onSurface,
-                                )
+                            Column(modifier = Modifier.weight(1f)) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Text(
+                                        text = if (p.playerId == myPlayerId) "${p.playerName} (You)" else p.playerName,
+                                        style = MaterialTheme.typography.titleMedium,
+                                        color = colors.onSurface,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                    if (p.reaction.isNotBlank()) {
+                                        Spacer(modifier = Modifier.width(6.dp))
+                                        Text(
+                                            text = p.reaction,
+                                            style = MaterialTheme.typography.titleMedium,
+                                        )
+                                    }
+                                }
                                 Text(
                                     text = "$statusTag · Avg error: ${Scoring.formatDistance(p.avgDistanceKm, useMiles)}",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = colors.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
                                 )
                             }
                         }
@@ -601,7 +639,13 @@ fun OnlineRoomSummaryScreen(
             }
         }
 
-        Spacer(modifier = Modifier.height(16.dp))
+        Spacer(modifier = Modifier.height(10.dp))
+        OnlineEmojiReactionBar(
+            activeReaction = me?.reaction.orEmpty(),
+            onSelectReaction = onSendReaction,
+        )
+
+        Spacer(modifier = Modifier.height(12.dp))
 
         Button(
             onClick = onDone,
@@ -615,6 +659,51 @@ fun OnlineRoomSummaryScreen(
             ),
         ) {
             Text("Back to Home", style = MaterialTheme.typography.labelLarge)
+        }
+    }
+}
+
+@Composable
+private fun OnlineEmojiReactionBar(
+    activeReaction: String,
+    onSelectReaction: (String) -> Unit,
+) {
+    val colors = MaterialTheme.colorScheme
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("online_emoji_reaction_bar"),
+        shape = RoundedCornerShape(14.dp),
+        color = colors.surface,
+        border = BorderStroke(1.dp, colors.outline),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 8.dp, vertical = 4.dp),
+            horizontalArrangement = Arrangement.SpaceEvenly,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            ONLINE_ROOM_REACTIONS.forEach { emoji ->
+                val selected = activeReaction == emoji
+                Surface(
+                    modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .clip(CircleShape)
+                        .clickable { onSelectReaction(emoji) }
+                        .testTag("room_reaction_$emoji"),
+                    shape = CircleShape,
+                    color = if (selected) AmberGold.copy(alpha = 0.25f) else Color.Transparent,
+                    border = if (selected) BorderStroke(1.2.dp, AmberGold) else null,
+                ) {
+                    Box(
+                        modifier = Modifier.size(40.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(text = emoji, style = MaterialTheme.typography.titleLarge)
+                    }
+                }
+            }
         }
     }
 }

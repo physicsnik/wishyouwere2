@@ -80,7 +80,8 @@ object WeeklyTournament {
         val pool = cards.sortedBy { it.id }
         if (pool.isEmpty()) return emptyList()
         val seed = "WYW_WEEKLY_${currentWeekKey(date)}".hashCode().toLong()
-        return pool.shuffled(Random(seed)).take(CARDS_PER_TOURNAMENT.coerceAtMost(pool.size))
+        return com.xx.wishyouwere.data.PostcardRepository.weightedShuffle(pool, Random(seed))
+            .take(CARDS_PER_TOURNAMENT.coerceAtMost(pool.size))
     }
 }
 

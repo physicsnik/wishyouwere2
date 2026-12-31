@@ -2,6 +2,8 @@ package com.xx.wishyouwere.ui
 
 import android.content.Intent
 import android.net.Uri
+import android.os.Build
+import android.view.HapticFeedbackConstants
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateDpAsState
@@ -74,6 +76,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -122,6 +126,7 @@ fun PlayScreen(
     onFinishDeck: (List<CardGuessResult>) -> Unit,
 ) {
     val context = LocalContext.current
+    val view = LocalView.current
     val scope = rememberCoroutineScope()
     val haptic = LocalHapticFeedback.current
     val density = LocalDensity.current
@@ -158,6 +163,13 @@ fun PlayScreen(
         label = "postcard_flip",
     )
 
+    // Preload the upcoming Wikimedia Commons photo while the player studies the current card
+    LaunchedEffect(safeIndex, mode, deck) {
+        if (mode == PostcardMode.WIKIMEDIA && safeIndex + 1 < deck.size) {
+            wikiRepo.prefetchPhoto(deck[safeIndex + 1])
+        }
+    }
+
     LaunchedEffect(isStamped) {
         if (isStamped) {
             isDrawerOpen = false
@@ -172,6 +184,53 @@ fun PlayScreen(
         }
     }
 
+    fun confirmStamp() {
+        val pin = selectedPin ?: return
+        val distKm = GeoMath.haversineKm(pin.lat, pin.lon, card.lat, card.lon)
+        val rawScore = Scoring.scoreFromDistanceKm(distKm, isExpertMode = isExpertMode)
+        val score = (rawScore - currentHintPenalty).coerceAtLeast(0)
+        val newRes = CardGuessResult(
+            cardId = card.id,
+            guessLat = pin.lat,
+            guessLon = pin.lon,
+            distanceKm = distKm,
+            score = score,
+            modeKey = mode.key,
+        )
+        val updated = results.filterNot { it.cardId == card.id } + newRes
+        results = updated
+
+        val isBullseye = distKm <= SurvivalRules.BULLSEYE_THRESHOLD_KM
+        var lowFuel = false
+        if (isSurvivalMode) {
+            val bonus = if (isBullseye) SurvivalRules.BULLSEYE_BONUS_FUEL_KM else 0.0
+            lastFuelGain = bonus.toInt()
+            remainingFuelKm = (remainingFuelKm - distKm + bonus).coerceAtLeast(0.0)
+            lowFuel = remainingFuelKm <= 3000.0
+            if (lowFuel) {
+                com.xx.wishyouwere.game.AudioEffects.playFuelWarningSfx()
+            }
+        }
+        val allDone = updated.size >= deck.size || (isSurvivalMode && remainingFuelKm <= 0.0)
+
+        // Distinct tactile feedback: bullseye confirm, low-fuel reject, or classic stamp thud
+        when {
+            isBullseye && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R -> {
+                view.performHapticFeedback(HapticFeedbackConstants.CONFIRM)
+                com.xx.wishyouwere.game.AudioEffects.playAchievementSfx()
+            }
+            lowFuel && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R -> {
+                view.performHapticFeedback(HapticFeedbackConstants.REJECT)
+            }
+            else -> {
+                view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+            }
+        }
+        com.xx.wishyouwere.game.AudioEffects.playPostmarkStampSfx()
+        onCardStamped(newRes, allDone)
+    }
+
     val runningScore = results.sumOf { it.score }
 
     BoxWithConstraints(
@@ -180,6 +239,13 @@ fun PlayScreen(
             .background(colors.background),
     ) {
         val totalHeight = this.maxHeight
+        val isSplitLayout = this.maxWidth >= 680.dp || (this.maxWidth > this.maxHeight && this.maxWidth >= 560.dp)
+
+        LaunchedEffect(isSplitLayout) {
+            if (isSplitLayout) {
+                isDrawerOpen = false
+            }
+        }
 
         Column(modifier = Modifier.fillMaxSize()) {
             // Top bar
@@ -298,7 +364,335 @@ fun PlayScreen(
                 }
             }
 
-            // Main postcard stage
+            // Main stage: Side-by-side Split View on tablets/landscape, Vertical + Drawer on phones
+            if (isSplitLayout) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f)
+                        .padding(horizontal = 16.dp, vertical = 6.dp)
+                        .testTag("play_split_layout"),
+                    horizontalArrangement = Arrangement.spacedBy(16.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    // Left pane: Postcard + Clues
+                    Column(
+                        modifier = Modifier
+                            .weight(0.95f)
+                            .fillMaxHeight(),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center,
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .weight(1f, fill = false)
+                                .fillMaxWidth(),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Surface(
+                                modifier = Modifier
+                                    .aspectRatio(4f / 5f, matchHeightConstraintsFirst = true)
+                                    .graphicsLayer {
+                                        rotationY = flipRotation
+                                        cameraDistance = 14f * density.density
+                                    },
+                                shape = RoundedCornerShape(16.dp),
+                                color = colors.surface,
+                                border = BorderStroke(1.5.dp, colors.outline),
+                                shadowElevation = 6.dp,
+                            ) {
+                                if (flipRotation <= 90f) {
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxSize()
+                                            .padding(10.dp)
+                                            .clip(RoundedCornerShape(10.dp)),
+                                    ) {
+                                        PostcardVisual(
+                                            card = card,
+                                            mode = mode,
+                                            wikiRepo = wikiRepo,
+                                            showModeBadge = true,
+                                            allowPhotoCycle = true,
+                                            onMetaLoaded = { currentPhotoMeta = it },
+                                            onSwitchToCartoon = onSwitchToCartoon,
+                                        )
+                                    }
+                                } else {
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxSize()
+                                            .graphicsLayer { rotationY = 180f },
+                                    ) {
+                                        currentResult?.let { res ->
+                                            Column(
+                                                modifier = Modifier
+                                                    .fillMaxSize()
+                                                    .background(colors.surface)
+                                                    .verticalScroll(rememberScrollState())
+                                                    .padding(14.dp),
+                                            ) {
+                                                Text(
+                                                    text = "POSTMARK · ${card.dateLabel.uppercase()} ${card.year}",
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = colors.onSurfaceVariant,
+                                                )
+                                                Text(
+                                                    text = card.city,
+                                                    style = MaterialTheme.typography.headlineSmall,
+                                                    fontWeight = FontWeight.Bold,
+                                                    color = colors.onSurface,
+                                                )
+                                                Text(
+                                                    text = if (card.region.isNotBlank()) "${card.region}, ${card.country}" else card.country,
+                                                    style = MaterialTheme.typography.bodySmall,
+                                                    color = colors.onSurfaceVariant,
+                                                )
+                                                Spacer(modifier = Modifier.height(8.dp))
+                                                Text(
+                                                    text = "${Scoring.stampLabel(res.score)} · ${res.score} / $maxCardScore pts",
+                                                    style = MaterialTheme.typography.titleMedium,
+                                                    fontWeight = FontWeight.Bold,
+                                                    color = if (res.score >= 700) colors.secondary else colors.primary,
+                                                )
+                                                Text(
+                                                    text = "Off by ${Scoring.formatDistance(res.distanceKm, useMiles)}",
+                                                    style = MaterialTheme.typography.bodySmall,
+                                                    color = colors.onSurfaceVariant,
+                                                )
+                                                Spacer(modifier = Modifier.height(8.dp))
+                                                Text(
+                                                    text = card.fact,
+                                                    style = MaterialTheme.typography.bodySmall,
+                                                    color = colors.onSurface,
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        if (!isStamped && !isExpertMode) {
+                            Spacer(modifier = Modifier.height(8.dp))
+                            if (showHint || continentHintUsed || radarHintUsed) {
+                                Surface(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(bottom = 6.dp),
+                                    shape = RoundedCornerShape(10.dp),
+                                    color = colors.surface,
+                                    border = BorderStroke(1.dp, colors.outline),
+                                ) {
+                                    Column(modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)) {
+                                        if (showHint) {
+                                            Text(card.hint, style = MaterialTheme.typography.labelSmall, color = colors.onSurface, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                        }
+                                        if (continentHintUsed) {
+                                            Text("🧭 ${ProgressiveHintHelper.hemisphereAndContinent(card)}", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = colors.secondary)
+                                        }
+                                        if (radarHintUsed) {
+                                            Text("📡 1,500 km radar active on map", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = AmberGold)
+                                        }
+                                    }
+                                }
+                            }
+                            @OptIn(ExperimentalLayoutApi::class)
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
+                                verticalArrangement = Arrangement.spacedBy(4.dp),
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                Surface(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(999.dp))
+                                        .clickable {
+                                            showHint = !showHint
+                                            if (showHint) com.xx.wishyouwere.game.AudioEffects.playHintRevealSfx()
+                                        },
+                                    shape = RoundedCornerShape(999.dp),
+                                    color = if (showHint) AmberGold.copy(alpha = 0.16f) else colors.surface,
+                                    border = BorderStroke(1.dp, colors.outline),
+                                ) {
+                                    Text(
+                                        text = if (showHint) "Hide Clue" else "💡 Clue",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        color = colors.onSurface,
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                    )
+                                }
+                                Surface(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(999.dp))
+                                        .clickable(enabled = !continentHintUsed) {
+                                            continentHintUsed = true
+                                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                            com.xx.wishyouwere.game.AudioEffects.playHintRevealSfx()
+                                        },
+                                    shape = RoundedCornerShape(999.dp),
+                                    color = if (continentHintUsed) colors.secondary.copy(alpha = 0.16f) else colors.surface,
+                                    border = BorderStroke(1.dp, if (continentHintUsed) colors.secondary else colors.outline),
+                                ) {
+                                    Text(
+                                        text = if (continentHintUsed) "Region ✓" else "Region (-${ProgressiveHintHelper.CONTINENT_HINT_COST})",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        color = if (continentHintUsed) colors.secondary else colors.onSurfaceVariant,
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                    )
+                                }
+                                Surface(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(999.dp))
+                                        .clickable(enabled = !radarHintUsed) {
+                                            radarHintUsed = true
+                                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                            com.xx.wishyouwere.game.AudioEffects.playHintRevealSfx()
+                                        },
+                                    shape = RoundedCornerShape(999.dp),
+                                    color = if (radarHintUsed) AmberGold.copy(alpha = 0.2f) else colors.surface,
+                                    border = BorderStroke(1.dp, if (radarHintUsed) AmberGold else colors.outline),
+                                ) {
+                                    Text(
+                                        text = if (radarHintUsed) "Radar ✓" else "Radar (-${ProgressiveHintHelper.RADAR_HINT_COST})",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        color = if (radarHintUsed) AmberGold else colors.onSurfaceVariant,
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    // Right pane: Live Interactive World Map + Confirm / Next actions
+                    Column(
+                        modifier = Modifier
+                            .weight(1.05f)
+                            .fillMaxHeight(),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        Surface(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .weight(1f),
+                            shape = RoundedCornerShape(16.dp),
+                            border = BorderStroke(1.2.dp, colors.outline),
+                            shadowElevation = 4.dp,
+                        ) {
+                            WorldMapCanvas(
+                                modifier = Modifier.fillMaxSize(),
+                                interactive = !isStamped,
+                                fitWorldInitially = true,
+                                guessPin = if (isStamped) currentResult?.let { LatLon(it.guessLat, it.guessLon) } else selectedPin,
+                                targetPin = if (isStamped) LatLon(card.lat, card.lon) else null,
+                                hintRadarCenter = if (!isStamped) activeRadarCenter else null,
+                                hintRadarRadiusKm = ProgressiveHintHelper.RADAR_RADIUS_KM,
+                                onDropPin = { pin -> if (!isStamped) selectedPin = pin },
+                            )
+                        }
+
+                        if (!isStamped) {
+                            Button(
+                                onClick = { confirmStamp() },
+                                enabled = selectedPin != null,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(50.dp)
+                                    .testTag("split_confirm_stamp_button"),
+                                shape = RoundedCornerShape(12.dp),
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = accent,
+                                    contentColor = OnAccentLight,
+                                    disabledContainerColor = colors.surfaceVariant,
+                                    disabledContentColor = colors.onSurfaceVariant,
+                                ),
+                            ) {
+                                Icon(Icons.Filled.LocationOn, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(
+                                    text = if (selectedPin != null) "Confirm Stamp" else "Tap the map to drop pin",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                        } else {
+                            val outOfFuel = isSurvivalMode && remainingFuelKm <= 0.0
+                            val isLast = currentIndex >= deck.lastIndex || outOfFuel
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            ) {
+                                OutlinedButton(
+                                    onClick = {
+                                        val curResult = currentResult
+                                        val caption = Scoring.buildSingleCardShareText(
+                                            cardCity = card.city,
+                                            cardCountry = card.country,
+                                            score = curResult?.score ?: 1000,
+                                            distanceKm = curResult?.distanceKm ?: 0.0,
+                                            useMiles = useMiles,
+                                        )
+                                        scope.launch {
+                                            PostcardShareRenderer.shareRenderedPostcard(
+                                                context = context,
+                                                card = card,
+                                                mode = mode,
+                                                score = curResult?.score,
+                                                distanceKm = curResult?.distanceKm,
+                                                useMiles = useMiles,
+                                                captionText = caption,
+                                                subject = "WishYouWere Postcard from ${card.city}, ${card.country}",
+                                            )
+                                        }
+                                    },
+                                    modifier = Modifier.height(50.dp),
+                                    shape = RoundedCornerShape(12.dp),
+                                    border = BorderStroke(1.dp, colors.outline),
+                                ) {
+                                    Icon(Icons.Filled.Share, contentDescription = "Share postcard image", tint = colors.onSurface, modifier = Modifier.size(18.dp))
+                                }
+
+                                Button(
+                                    onClick = {
+                                        if (isLast) {
+                                            onFinishDeck(results)
+                                        } else {
+                                            com.xx.wishyouwere.game.AudioEffects.playCardFlipSfx()
+                                            currentIndex = (currentIndex + 1).coerceAtMost(deck.lastIndex)
+                                        }
+                                    },
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .height(50.dp),
+                                    shape = RoundedCornerShape(12.dp),
+                                    contentPadding = PaddingValues(horizontal = 12.dp),
+                                    colors = ButtonDefaults.buttonColors(
+                                        containerColor = if (outOfFuel) StampTerracotta else ForestGreen,
+                                        contentColor = OnAccentLight,
+                                    ),
+                                ) {
+                                    Text(
+                                        text = when {
+                                            outOfFuel -> "Out of Fuel · Summary"
+                                            isLast -> "View Summary"
+                                            else -> "Next Postcard"
+                                        },
+                                        style = MaterialTheme.typography.labelLarge,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = null, modifier = Modifier.size(18.dp))
+                                }
+                            }
+                        }
+                    }
+                }
+            } else {
+            // Compact Portrait stage
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -916,11 +1310,12 @@ fun PlayScreen(
                     }
                 }
             }
+            }
         }
 
-        // Slide-up interactive map sheet
+        // Slide-up interactive map sheet (compact portrait mode only)
         val sheetHeight by animateDpAsState(
-            targetValue = if (isDrawerOpen && !isStamped) totalHeight * 0.72f else 0.dp,
+            targetValue = if (!isSplitLayout && isDrawerOpen && !isStamped) totalHeight * 0.72f else 0.dp,
             animationSpec = tween(durationMillis = 280, easing = FastOutSlowInEasing),
             label = "map_sheet_height",
         )
@@ -1004,34 +1399,7 @@ fun PlayScreen(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Button(
-                            onClick = {
-                                val pin = selectedPin ?: return@Button
-                                val distKm = GeoMath.haversineKm(pin.lat, pin.lon, card.lat, card.lon)
-                                val rawScore = Scoring.scoreFromDistanceKm(distKm, isExpertMode = isExpertMode)
-                                val score = (rawScore - currentHintPenalty).coerceAtLeast(0)
-                                val newRes = CardGuessResult(
-                                    cardId = card.id,
-                                    guessLat = pin.lat,
-                                    guessLon = pin.lon,
-                                    distanceKm = distKm,
-                                    score = score,
-                                    modeKey = mode.key,
-                                )
-                                val updated = results.filterNot { it.cardId == card.id } + newRes
-                                results = updated
-                                if (isSurvivalMode) {
-                                    val bonus = if (distKm <= SurvivalRules.BULLSEYE_THRESHOLD_KM) SurvivalRules.BULLSEYE_BONUS_FUEL_KM else 0.0
-                                    lastFuelGain = bonus.toInt()
-                                    remainingFuelKm = (remainingFuelKm - distKm + bonus).coerceAtLeast(0.0)
-                                    if (remainingFuelKm <= 3000.0) {
-                                        com.xx.wishyouwere.game.AudioEffects.playFuelWarningSfx()
-                                    }
-                                }
-                                val allDone = updated.size >= deck.size || (isSurvivalMode && remainingFuelKm <= 0.0)
-                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                com.xx.wishyouwere.game.AudioEffects.playPostmarkStampSfx()
-                                onCardStamped(newRes, allDone)
-                            },
+                            onClick = { confirmStamp() },
                             enabled = selectedPin != null,
                             modifier = Modifier
                                 .fillMaxWidth()

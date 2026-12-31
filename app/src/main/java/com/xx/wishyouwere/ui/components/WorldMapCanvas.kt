@@ -70,6 +70,18 @@ data class MapArc(
     val color: Color = StampTerracotta,
 )
 
+data class ColoredMapPin(
+    val id: String,
+    val latLon: LatLon,
+    val color: Color,
+)
+
+fun footprintPinColor(bestScore: Int): Color = when {
+    bestScore >= 900 -> ForestGreen
+    bestScore >= 650 -> AmberGold
+    else -> StampTerracotta
+}
+
 @Composable
 fun WorldMapCanvas(
     modifier: Modifier = Modifier,
@@ -80,12 +92,14 @@ fun WorldMapCanvas(
     extraArcs: List<MapArc> = emptyList(),
     ghostPins: List<LatLon> = emptyList(),
     stampedPins: List<Pair<String, LatLon>> = emptyList(),
+    coloredStampedPins: List<ColoredMapPin> = emptyList(),
     hintRadarCenter: LatLon? = null,
     hintRadarRadiusKm: Double = 1500.0,
     onDropPin: ((LatLon) -> Unit)? = null,
     onStampedPinTap: ((String) -> Unit)? = null,
 ) {
     val context = LocalContext.current
+    val view = androidx.compose.ui.platform.LocalView.current
     val haptic = LocalHapticFeedback.current
     val density = androidx.compose.ui.platform.LocalDensity.current
     val pinHitRadiusPx = remember(density) { with(density) { 28.dp.toPx() } }
@@ -157,6 +171,7 @@ fun WorldMapCanvas(
     val latestOffset by rememberUpdatedState(offset)
     val latestOnDropPin by rememberUpdatedState(onDropPin)
     val latestStampedPins by rememberUpdatedState(stampedPins)
+    val latestColoredPins by rememberUpdatedState(coloredStampedPins)
     val latestOnStampedPinTap by rememberUpdatedState(onStampedPinTap)
 
     val imgBmp = remember(mapBitmap) { mapBitmap?.asImageBitmap() }
@@ -204,11 +219,14 @@ fun WorldMapCanvas(
                                 val top = (size.height - drawH) / 2f + latestOffset.y
 
                                 val pinTapCb = latestOnStampedPinTap
-                                val pins = latestStampedPins
-                                if (pinTapCb != null && pins.isNotEmpty()) {
+                                val combinedPins = buildList {
+                                    latestColoredPins.forEach { add(it.id to it.latLon) }
+                                    latestStampedPins.forEach { add(it) }
+                                }
+                                if (pinTapCb != null && combinedPins.isNotEmpty()) {
                                     var bestId: String? = null
                                     var bestDistSq = pinHitRadiusPx * pinHitRadiusPx
-                                    for ((id, ll) in pins) {
+                                    for ((id, ll) in combinedPins) {
                                         val (pnx, pny) = GeoMath.latLonToNormalized(ll.lat, ll.lon)
                                         val px = left + pnx * drawW
                                         val py = top + pny * drawH
@@ -221,7 +239,7 @@ fun WorldMapCanvas(
                                         }
                                     }
                                     if (bestId != null) {
-                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        view.performHapticFeedback(android.view.HapticFeedbackConstants.CLOCK_TICK)
                                         pinTapCb(bestId)
                                         return@detectTapGestures
                                     }
@@ -230,7 +248,8 @@ fun WorldMapCanvas(
                                 val cb = latestOnDropPin ?: return@detectTapGestures
                                 val ll = screenToLatLon(tap, size, latestScale, latestOffset)
                                 if (ll != null) {
-                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                    view.performHapticFeedback(android.view.HapticFeedbackConstants.CLOCK_TICK)
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                     com.xx.wishyouwere.game.AudioEffects.playPinDropSfx()
                                     cb(ll)
                                 }
@@ -381,6 +400,10 @@ fun WorldMapCanvas(
 
             stampedPins.forEach { (_, ll) ->
                 drawMapPin(toScreen(ll), ForestGreen, radius = 8.5f)
+            }
+
+            coloredStampedPins.forEach { pin ->
+                drawMapPin(toScreen(pin.latLon), pin.color, radius = 8.5f)
             }
 
             if (targetPin != null && extraArcs.isEmpty()) {

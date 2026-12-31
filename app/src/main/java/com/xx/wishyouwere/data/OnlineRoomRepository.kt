@@ -198,8 +198,43 @@ class OnlineRoomRepository(
                 "cardsCompleted" to me.cardsCompleted.coerceIn(0, 10),
                 "totalScore" to me.totalScore.coerceIn(0, 15_000),
                 "avgDistanceKm" to me.avgDistanceKm.coerceIn(0.0, 25_000.0),
+                "reaction" to me.reaction.take(8),
             )
             db.collection("rooms").document(roomCode.trim()).update(
+                mapOf(
+                    "players.$uid" to updatedEntry,
+                    "updatedAt" to FieldValue.serverTimestamp(),
+                ),
+            ).await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun sendReaction(roomCode: String, currentRoom: OnlineRoom, emoji: String): Result<Unit> {
+        val cleanCode = roomCode.trim()
+        val path = "rooms/$cleanCode"
+        return try {
+            val uid = requireUserId()
+            if (currentRoom.status == RoomStatus.FINISHED) return Result.success(Unit)
+            val me = currentRoom.players.firstOrNull { it.playerId == uid }
+                ?: return Result.failure(IllegalStateException("You are not in this room."))
+            val cleanEmoji = if (me.reaction == emoji) "" else emoji.take(8)
+            val updatedEntry = mapOf(
+                "playerName" to me.playerName.take(32),
+                "hostRole" to me.hostRole,
+                "ready" to me.ready,
+                "finished" to me.finished,
+                "cardsCompleted" to me.cardsCompleted.coerceIn(0, 10),
+                "totalScore" to me.totalScore.coerceIn(0, 15_000),
+                "avgDistanceKm" to me.avgDistanceKm.coerceIn(0.0, 25_000.0),
+                "reaction" to cleanEmoji,
+            )
+            db.collection("rooms").document(cleanCode).update(
                 mapOf(
                     "players.$uid" to updatedEntry,
                     "updatedAt" to FieldValue.serverTimestamp(),
@@ -264,6 +299,7 @@ class OnlineRoomRepository(
                 "cardsCompleted" to results.size.coerceIn(0, 10),
                 "totalScore" to totalScore,
                 "avgDistanceKm" to avgDist,
+                "reaction" to me.reaction.take(8),
             )
 
             roomRef.update(
@@ -302,6 +338,7 @@ class OnlineRoomRepository(
                 cardsCompleted = (pMap["cardsCompleted"] as? Number)?.toInt() ?: 0,
                 totalScore = (pMap["totalScore"] as? Number)?.toInt() ?: 0,
                 avgDistanceKm = (pMap["avgDistanceKm"] as? Number)?.toDouble() ?: 0.0,
+                reaction = ((pMap["reaction"] as? String) ?: "").take(8),
             )
         }.sortedWith(compareByDescending<PlayerRoomProgress> { it.hostRole }.thenByDescending { it.totalScore })
 

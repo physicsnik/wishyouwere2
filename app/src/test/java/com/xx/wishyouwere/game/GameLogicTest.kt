@@ -294,4 +294,250 @@ class GameLogicTest {
         assertTrue(invite.contains("wishyouwere://challenge?code=WW-4821"))
         assertTrue(invite.contains(Scoring.PLAY_STORE_URL))
     }
+
+    @Test
+    fun testPopularityWeightsAndWeightedShuffle() {
+        fun card(id: String, diff: Int) = com.xx.wishyouwere.data.PostcardEntry(
+            id = id,
+            city = "City $id",
+            country = "Country",
+            iso2 = "XX",
+            lat = 0.0,
+            lon = 0.0,
+            continent = "Europe",
+            difficulty = diff,
+        )
+
+        val w1 = com.xx.wishyouwere.data.PostcardRepository.popularityWeight(card("a", 1))
+        val w2 = com.xx.wishyouwere.data.PostcardRepository.popularityWeight(card("b", 2))
+        val w3 = com.xx.wishyouwere.data.PostcardRepository.popularityWeight(card("c", 3))
+        val w4 = com.xx.wishyouwere.data.PostcardRepository.popularityWeight(card("d", 4))
+        assertTrue(w1 > w2 && w2 > w3 && w3 > w4)
+
+        val catalog = (0 until 60).map { i -> card("c-$i", diff = (i % 3) + 1) }
+
+        // Determinism and no duplicates / no drops
+        val runA = com.xx.wishyouwere.data.PostcardRepository.weightedShuffle(catalog, kotlin.random.Random(1234L))
+        val runB = com.xx.wishyouwere.data.PostcardRepository.weightedShuffle(catalog, kotlin.random.Random(1234L))
+        assertEquals(runA.map { it.id }, runB.map { it.id })
+        assertEquals(catalog.size, runA.map { it.id }.toSet().size)
+
+        // Statistical check: more popular tiers appear more frequently in top-5 and earlier overall
+        val top5Counts = IntArray(4)
+        val indexSums = LongArray(4)
+        val itemCounts = LongArray(4)
+        val rng = kotlin.random.Random(42L)
+        repeat(400) {
+            val ordered = com.xx.wishyouwere.data.PostcardRepository.weightedShuffle(catalog, rng)
+            ordered.forEachIndexed { idx, entry ->
+                indexSums[entry.difficulty] += idx
+                itemCounts[entry.difficulty] += 1
+                if (idx < 5) top5Counts[entry.difficulty] += 1
+            }
+        }
+        assertTrue("Expected tier 1 (${top5Counts[1]}) > tier 2 (${top5Counts[2]})", top5Counts[1] > top5Counts[2])
+        assertTrue("Expected tier 2 (${top5Counts[2]}) > tier 3 (${top5Counts[3]})", top5Counts[2] > top5Counts[3])
+        val avgIdx1 = indexSums[1].toDouble() / itemCounts[1]
+        val avgIdx2 = indexSums[2].toDouble() / itemCounts[2]
+        val avgIdx3 = indexSums[3].toDouble() / itemCounts[3]
+        assertTrue("Expected avgIdx1 ($avgIdx1) < avgIdx2 ($avgIdx2) < avgIdx3 ($avgIdx3)", avgIdx1 < avgIdx2 && avgIdx2 < avgIdx3)
+    }
+
+    @Test
+    fun testDailyDeckFrontLoadsPopularDestinations() {
+        val catalog = (0 until 60).map { i ->
+            com.xx.wishyouwere.data.PostcardEntry(
+                id = "c-${i.toString().padStart(2, '0')}",
+                city = "City $i",
+                country = "Country $i",
+                iso2 = "XX",
+                lat = 0.0,
+                lon = 0.0,
+                continent = "Europe",
+                difficulty = (i % 3) + 1,
+            )
+        }
+        val epoch = java.time.LocalDate.of(2026, 12, 25)
+        var earlyIconicCount = 0
+        var lateIconicCount = 0
+        val uniqueSeen = mutableSetOf<String>()
+        for (seed in 100L until 120L) {
+            for (day in 0L until 12L) {
+                val (_, deck) = com.xx.wishyouwere.data.PostcardRepository.pickDailyDeck(
+                    cards = catalog,
+                    date = epoch.plusDays(day),
+                    epochDate = epoch,
+                    cardsPerIssue = 5,
+                    installationSeed = seed,
+                )
+                if (seed == 100L) uniqueSeen.addAll(deck.map { it.id })
+                if (day < 3L) earlyIconicCount += deck.count { it.difficulty == 1 }
+                if (day >= 9L) lateIconicCount += deck.count { it.difficulty == 1 }
+            }
+        }
+        // Full 12-day cycle covers all 60 cards exactly once
+        assertEquals(60, uniqueSeen.size)
+        // Popular destinations appear significantly more in early days than late days
+        assertTrue("Expected early ($earlyIconicCount) > late ($lateIconicCount)", earlyIconicCount > lateIconicCount)
+    }
+
+    @Test
+    fun testPopularityFiltersScaleSelection() {
+        fun card(id: String, diff: Int) = com.xx.wishyouwere.data.PostcardEntry(
+            id = id,
+            city = "City $id",
+            country = "Country",
+            iso2 = "XX",
+            lat = 0.0,
+            lon = 0.0,
+            continent = "Europe",
+            difficulty = diff,
+        )
+
+        val catalog = (0 until 60).map { i -> card("f-$i", diff = (i % 3) + 1) }
+
+        val wClassic1 = com.xx.wishyouwere.data.PostcardRepository.popularityWeight(card("a", 1), com.xx.wishyouwere.data.PopularityFilter.CLASSIC_HITS)
+        val wBalanced1 = com.xx.wishyouwere.data.PostcardRepository.popularityWeight(card("a", 1), com.xx.wishyouwere.data.PopularityFilter.BALANCED)
+        val wGems1 = com.xx.wishyouwere.data.PostcardRepository.popularityWeight(card("a", 1), com.xx.wishyouwere.data.PopularityFilter.HIDDEN_GEMS)
+        val wGems3 = com.xx.wishyouwere.data.PostcardRepository.popularityWeight(card("c", 3), com.xx.wishyouwere.data.PopularityFilter.HIDDEN_GEMS)
+        assertTrue(wClassic1 > wBalanced1)
+        assertTrue(wGems3 > wGems1)
+
+        var classicTop5Tier1 = 0
+        var balancedTop5Tier1 = 0
+        var gemsTop5Tier3 = 0
+        var gemsTop5Tier1 = 0
+        val rng = kotlin.random.Random(99L)
+        repeat(300) {
+            val classic = com.xx.wishyouwere.data.PostcardRepository.weightedShuffle(catalog, rng, com.xx.wishyouwere.data.PopularityFilter.CLASSIC_HITS).take(5)
+            val balanced = com.xx.wishyouwere.data.PostcardRepository.weightedShuffle(catalog, rng, com.xx.wishyouwere.data.PopularityFilter.BALANCED).take(5)
+            val gems = com.xx.wishyouwere.data.PostcardRepository.weightedShuffle(catalog, rng, com.xx.wishyouwere.data.PopularityFilter.HIDDEN_GEMS).take(5)
+            classicTop5Tier1 += classic.count { it.difficulty == 1 }
+            balancedTop5Tier1 += balanced.count { it.difficulty == 1 }
+            gemsTop5Tier3 += gems.count { it.difficulty == 3 }
+            gemsTop5Tier1 += gems.count { it.difficulty == 1 }
+        }
+        assertTrue("Expected Classic Hits ($classicTop5Tier1) > Balanced ($balancedTop5Tier1) for Tier 1", classicTop5Tier1 > balancedTop5Tier1)
+        assertTrue("Expected Hidden Gems Tier 3 ($gemsTop5Tier3) > Tier 1 ($gemsTop5Tier1)", gemsTop5Tier3 > gemsTop5Tier1)
+        assertEquals(com.xx.wishyouwere.data.PopularityFilter.HIDDEN_GEMS, com.xx.wishyouwere.data.PopularityFilter.fromKey("gems"))
+        assertEquals(com.xx.wishyouwere.data.PopularityFilter.BALANCED, com.xx.wishyouwere.data.PopularityFilter.fromKey("unknown"))
+    }
+
+    @Test
+    fun testWeakestCardsDrillPrioritizesLowestScoresAndPadsFromToughestRegion() {
+        val cards = listOf(
+            com.xx.wishyouwere.data.PostcardEntry("eu-1", city = "Paris", country = "France", iso2 = "FR", lat = 48.8, lon = 2.3, continent = "Europe"),
+            com.xx.wishyouwere.data.PostcardEntry("eu-2", city = "Rome", country = "Italy", iso2 = "IT", lat = 41.9, lon = 12.5, continent = "Europe"),
+            com.xx.wishyouwere.data.PostcardEntry("af-1", city = "Cairo", country = "Egypt", iso2 = "EG", lat = 30.0, lon = 31.2, continent = "Africa"),
+            com.xx.wishyouwere.data.PostcardEntry("af-2", city = "Lagos", country = "Nigeria", iso2 = "NG", lat = 6.5, lon = 3.4, continent = "Africa"),
+            com.xx.wishyouwere.data.PostcardEntry("af-3", city = "Nairobi", country = "Kenya", iso2 = "KE", lat = -1.3, lon = 36.8, continent = "Africa"),
+            com.xx.wishyouwere.data.PostcardEntry("af-4", city = "Dakar", country = "Senegal", iso2 = "SN", lat = 14.7, lon = -17.4, continent = "Africa"),
+            com.xx.wishyouwere.data.PostcardEntry("as-1", city = "Tokyo", country = "Japan", iso2 = "JP", lat = 35.6, lon = 139.6, continent = "Asia"),
+        )
+        val album = mapOf(
+            "eu-1" to com.xx.wishyouwere.data.AlbumRecord("eu-1", "cartoon", bestScore = 980, bestDistanceKm = 15.0, lastPlayedDate = "2026-12-30"),
+            "af-1" to com.xx.wishyouwere.data.AlbumRecord("af-1", "cartoon", bestScore = 320, bestDistanceKm = 4200.0, lastPlayedDate = "2026-12-30"),
+            "af-2" to com.xx.wishyouwere.data.AlbumRecord("af-2", "cartoon", bestScore = 510, bestDistanceKm = 2900.0, lastPlayedDate = "2026-12-30"),
+        )
+
+        assertEquals(2, com.xx.wishyouwere.data.PostcardRepository.weakestCardsCount(album))
+
+        val drill = com.xx.wishyouwere.data.PostcardRepository.buildWeakestCardsDeck(
+            cards = cards,
+            album = album,
+            count = 4,
+            random = kotlin.random.Random(7L),
+        )
+        assertEquals(4, drill.size)
+        // Lowest-scoring cards must lead the drill
+        assertEquals("af-1", drill[0].id)
+        assertEquals("af-2", drill[1].id)
+        // Remaining 2 slots should pad from Africa (the player's toughest continent)
+        assertTrue(drill.subList(2, 4).all { it.continent == "Africa" })
+    }
+
+    @Test
+    fun testArchiveReplayDoesNotModifyStreak() {
+        val archiveOutcome = com.xx.wishyouwere.data.GameStorage.resolveStreakUpdate(
+            currentStreak = 6,
+            lastCompletedDate = "2026-12-30",
+            dateIso = "2026-12-26",
+            completed = true,
+            isArchiveReplay = true,
+            availableFreezes = 2,
+        )
+        assertEquals(6, archiveOutcome.nextStreak)
+        assertEquals("2026-12-30", archiveOutcome.nextLastCompletedDate)
+        assertEquals(2, archiveOutcome.nextFreezes)
+
+        // Normal completion on consecutive day advances streak and earns milestone freeze on day 5
+        val normalOutcome = com.xx.wishyouwere.data.GameStorage.resolveStreakUpdate(
+            currentStreak = 4,
+            lastCompletedDate = "2026-12-30",
+            dateIso = "2026-12-31",
+            completed = true,
+            isArchiveReplay = false,
+            availableFreezes = 1,
+        )
+        assertEquals(5, normalOutcome.nextStreak)
+        assertEquals("2026-12-31", normalOutcome.nextLastCompletedDate)
+        assertEquals(2, normalOutcome.nextFreezes)
+    }
+
+    @Test
+    fun testSeasonalCollectionsAndPromotedTiersInAssetCatalogs() {
+        val json = kotlinx.serialization.json.Json { ignoreUnknownKeys = true }
+        fun readAsset(fileName: String): com.xx.wishyouwere.data.PostcardCatalog {
+            val candidates = listOf(
+                java.io.File("src/main/assets/$fileName"),
+                java.io.File("app/src/main/assets/$fileName"),
+            )
+            val file = candidates.firstOrNull { it.exists() }
+                ?: error("Asset $fileName not found from ${java.io.File(".").absolutePath}")
+            return json.decodeFromString(com.xx.wishyouwere.data.PostcardCatalog.serializer(), file.readText())
+        }
+
+        val cartoon = readAsset("postcards.json").cards
+        val wiki = readAsset("postcards_wikimedia.json").cards
+        assertTrue(cartoon.size >= 300)
+        assertTrue(wiki.size >= 100)
+
+        // Every seasonal collection must have plenty of matching destinations in both catalogs
+        com.xx.wishyouwere.data.SeasonalCollection.entries.forEach { collection ->
+            val cCount = cartoon.count { collection.matches(it) }
+            val wCount = wiki.count { collection.matches(it) }
+            assertTrue("Cartoon ${collection.title} had only $cCount cards", cCount >= collection.targetStamps)
+            assertTrue("Wikimedia ${collection.title} had only $wCount cards", wCount >= collection.targetStamps)
+        }
+
+        // Verify promoted iconic landmarks are Tier 1 in both catalogs
+        val promotedCities = setOf("Machu Picchu", "Marrakech", "Milan", "Reykjavík")
+        promotedCities.forEach { city ->
+            val cCard = cartoon.firstOrNull { it.city == city }
+            assertNotNull("Expected $city in postcards.json", cCard)
+            assertEquals("Expected $city to be Tier 1 in postcards.json", 1, cCard!!.difficulty)
+
+            val wCard = wiki.firstOrNull { it.city == city }
+            if (wCard != null) {
+                assertEquals("Expected $city to be Tier 1 in postcards_wikimedia.json", 1, wCard.difficulty)
+            }
+        }
+    }
+
+    @Test
+    fun testFootprintPinColorThresholdsAndOnlineReactions() {
+        assertEquals(com.xx.wishyouwere.ui.theme.ForestGreen, com.xx.wishyouwere.ui.components.footprintPinColor(950))
+        assertEquals(com.xx.wishyouwere.ui.theme.ForestGreen, com.xx.wishyouwere.ui.components.footprintPinColor(900))
+        assertEquals(com.xx.wishyouwere.ui.theme.AmberGold, com.xx.wishyouwere.ui.components.footprintPinColor(750))
+        assertEquals(com.xx.wishyouwere.ui.theme.AmberGold, com.xx.wishyouwere.ui.components.footprintPinColor(650))
+        assertEquals(com.xx.wishyouwere.ui.theme.StampTerracotta, com.xx.wishyouwere.ui.components.footprintPinColor(649))
+
+        assertTrue(com.xx.wishyouwere.data.ONLINE_ROOM_REACTIONS.size >= 6)
+        com.xx.wishyouwere.data.ONLINE_ROOM_REACTIONS.forEach { emoji ->
+            assertTrue(emoji.isNotBlank())
+            // Must fit within firestore.rules size() <= 16 constraint
+            assertTrue(emoji.length <= 16)
+        }
+    }
 }
+
