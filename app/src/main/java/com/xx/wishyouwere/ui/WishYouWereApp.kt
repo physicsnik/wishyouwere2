@@ -1,5 +1,6 @@
 package com.xx.wishyouwere.ui
 
+import android.net.Uri
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
@@ -13,6 +14,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.systemBarsPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.CircularProgressIndicator
@@ -52,6 +55,9 @@ import com.xx.wishyouwere.data.PostcardMode
 import com.xx.wishyouwere.data.PostcardRepository
 import com.xx.wishyouwere.data.RoomStatus
 import com.xx.wishyouwere.data.WikimediaPhotoRepository
+import com.xx.wishyouwere.game.DeepLinkAction
+import com.xx.wishyouwere.game.DeepLinkRouter
+import com.xx.wishyouwere.game.WeeklyTournament
 import com.xx.wishyouwere.notifications.DailyReminderScheduler
 import com.xx.wishyouwere.ui.components.AdMobBanner
 import com.xx.wishyouwere.ui.theme.WishYouWereTheme
@@ -59,6 +65,7 @@ import com.xx.wishyouwere.widget.WishYouWereWidgetProvider
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.time.LocalDate
+import kotlin.random.Random
 
 private sealed class Screen {
     data object Home : Screen()
@@ -72,6 +79,10 @@ private sealed class Screen {
         val title: String? = null,
         val isSpeedRun: Boolean = false,
         val isExpertMode: Boolean = false,
+        val isJourneyMode: Boolean = false,
+        val isSurvivalMode: Boolean = false,
+        val isWeeklyTournament: Boolean = false,
+        val challengeSeedCode: String? = null,
         val onlineRoomCode: String? = null,
         val passAndPlayState: PassAndPlayState? = null,
     ) : Screen()
@@ -81,10 +92,18 @@ private sealed class Screen {
         val issueNumber: Int?,
         val deckTitle: String? = null,
         val isExpertMode: Boolean = false,
+        val isJourneyMode: Boolean = false,
+        val isSurvivalMode: Boolean = false,
+        val isNewSurvivalRecord: Boolean = false,
+        val isWeeklyTournament: Boolean = false,
+        val challengeSeedCode: String? = null,
+        val milestoneBannerText: String? = null,
     ) : Screen()
     data object Album : Screen()
     data object Onboarding : Screen()
     data object DailyLeaderboard : Screen()
+    data object WeeklyLeaderboard : Screen()
+    data object CustomCreator : Screen()
     data object PassAndPlaySetup : Screen()
     data class PassAndPlayHandoff(
         val players: List<String>,
@@ -96,7 +115,7 @@ private sealed class Screen {
         val scores: List<PlayerScore>,
     ) : Screen()
     data object OnlineCreate : Screen()
-    data object OnlineJoin : Screen()
+    data class OnlineJoin(val initialPin: String = "") : Screen()
     data class OnlineLobby(val roomCode: String) : Screen()
     data class OnlineSummary(val roomCode: String) : Screen()
 }
@@ -108,7 +127,10 @@ data class PassAndPlayState(
 )
 
 @Composable
-fun WishYouWereApp() {
+fun WishYouWereApp(
+    deepLinkUri: Uri? = null,
+    onDeepLinkConsumed: () -> Unit = {},
+) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val repo = remember { PostcardRepository(context) }
@@ -121,6 +143,8 @@ fun WishYouWereApp() {
 
     val today = remember { LocalDate.now() }
     val todayIso = remember { today.toString() }
+    val currentWeekKey = remember(today) { WeeklyTournament.currentWeekKey(today) }
+    val weeklyTourneyNumber = remember(today) { WeeklyTournament.tournamentNumber(today) }
 
     var currentUser by remember { mutableStateOf(Firebase.auth.currentUser) }
     DisposableEffect(Unit) {
@@ -151,6 +175,12 @@ fun WishYouWereApp() {
     var answeredTriviaIds by remember { mutableStateOf(storage.getAnsweredTriviaCardIds()) }
     var bonusTriviaPoints by remember { mutableIntStateOf(storage.getBonusTriviaPoints()) }
     var streakFreezes by remember { mutableIntStateOf(storage.getStreakFreezes()) }
+    var survivalBestCards by remember { mutableIntStateOf(storage.getSurvivalBestCards()) }
+    var survivalBestScore by remember { mutableIntStateOf(storage.getSurvivalBestScore()) }
+    var weeklyBestScore by remember(selectedMode, currentWeekKey) {
+        mutableIntStateOf(storage.getWeeklyBestScore(currentWeekKey, selectedMode))
+    }
+    var customPostcards by remember { mutableStateOf(storage.loadCustomPostcards()) }
     var modeState by remember(selectedMode) { mutableStateOf(storage.loadModeState(selectedMode)) }
     var isCloudSyncBusy by remember { mutableStateOf(false) }
     var onlineBusy by remember { mutableStateOf(false) }
@@ -161,6 +191,53 @@ fun WishYouWereApp() {
         mutableStateOf<Screen>(
             if (storage.isFirstRunDone()) Screen.Home else Screen.Onboarding,
         )
+    }
+
+    LaunchedEffect(deepLinkUri) {
+        val uri = deepLinkUri ?: return@LaunchedEffect
+        when (val action = DeepLinkRouter.parse(uri)) {
+            is DeepLinkAction.ChallengeSeed -> {
+                val deck = repo.deckFromSeed(selectedMode, action.seedCode, count = 5)
+                screen = Screen.Play(
+                    deck = deck,
+                    startIndex = 0,
+                    initialResults = emptyList(),
+                    isDaily = false,
+                    issueNumber = null,
+                    dateIso = todayIso,
+                    title = "Duel ${action.seedCode}",
+                    challengeSeedCode = action.seedCode,
+                )
+            }
+            is DeepLinkAction.OnlineRoomPin -> {
+                onlineError = null
+                screen = Screen.OnlineJoin(initialPin = action.pin)
+            }
+            is DeepLinkAction.CustomPostcardChallenge -> {
+                val customCard = PostcardEntry(
+                    id = "custom-${action.title.hashCode()}",
+                    city = action.title,
+                    country = "Custom Postcard",
+                    iso2 = "XX",
+                    lat = action.lat,
+                    lon = action.lon,
+                    continent = "World",
+                    hint = action.clue.ifBlank { "A friend challenged you to find this secret spot!" },
+                    fact = action.clue.ifBlank { "Shared via WishYouWere Custom Postcard Creator." },
+                )
+                screen = Screen.Play(
+                    deck = listOf(customCard),
+                    startIndex = 0,
+                    initialResults = emptyList(),
+                    isDaily = false,
+                    issueNumber = null,
+                    dateIso = todayIso,
+                    title = "Custom: ${action.title}",
+                )
+            }
+            null -> Unit
+        }
+        onDeepLinkConsumed()
     }
 
     LaunchedEffect(soundEnabled) {
@@ -180,6 +257,10 @@ fun WishYouWereApp() {
         answeredTriviaIds = storage.getAnsweredTriviaCardIds()
         bonusTriviaPoints = storage.getBonusTriviaPoints()
         streakFreezes = storage.getStreakFreezes()
+        survivalBestCards = storage.getSurvivalBestCards()
+        survivalBestScore = storage.getSurvivalBestScore()
+        weeklyBestScore = storage.getWeeklyBestScore(currentWeekKey, selectedMode)
+        customPostcards = storage.loadCustomPostcards()
         modeState = storage.loadModeState(selectedMode)
         WishYouWereWidgetProvider.refreshAll(context)
     }
@@ -188,6 +269,7 @@ fun WishYouWereApp() {
         selectedMode = next
         storage.setSelectedMode(next)
         modeState = storage.loadModeState(next)
+        weeklyBestScore = storage.getWeeklyBestScore(currentWeekKey, next)
     }
 
     fun postDailyToLeaderboardIfSignedIn(results: List<CardGuessResult>, issueNum: Int, dateStr: String) {
@@ -203,6 +285,22 @@ fun WishYouWereApp() {
                 displayName = name,
                 totalScore = total,
                 avgDistanceKm = avgDist,
+            )
+        }
+    }
+
+    fun postWeeklyToLeaderboardIfSignedIn(totalScore: Int, avgDistKm: Double) {
+        if (currentUser == null || totalScore <= 0) return
+        val name = storage.getTravelerName().ifBlank { currentUser?.displayName ?: "Global Explorer" }
+        scope.launch {
+            leaderboardRepo.submitBoardScore(
+                customBoardKey = WeeklyTournament.boardKey(today, selectedMode.key),
+                mode = selectedMode,
+                issueNumber = weeklyTourneyNumber,
+                dateIso = currentWeekKey,
+                displayName = name,
+                totalScore = totalScore,
+                avgDistanceKm = avgDistKm,
             )
         }
     }
@@ -250,6 +348,11 @@ fun WishYouWereApp() {
                         dailyReminderEnabled = dailyReminderEnabled,
                         streakFreezes = streakFreezes,
                         bonusTriviaPoints = bonusTriviaPoints,
+                        survivalBestCards = survivalBestCards,
+                        survivalBestScore = survivalBestScore,
+                        weeklyTourneyNumber = weeklyTourneyNumber,
+                        weeklyBestScore = weeklyBestScore,
+                        customPostcardsCount = customPostcards.size,
                         signedInDisplayName = currentUser?.displayName ?: currentUser?.email,
                         isCloudSyncBusy = isCloudSyncBusy,
                         currentThemeStyle = currentThemeStyle,
@@ -330,7 +433,49 @@ fun WishYouWereApp() {
                                 isExpertMode = pack.isExpert,
                             )
                         },
-                        onPlayChallenge = { code ->
+                        onPlayJourney = { expedition ->
+                            val deck = repo.journeyDeck(selectedMode, expedition)
+                            screen = Screen.Play(
+                                deck = deck,
+                                startIndex = 0,
+                                initialResults = emptyList(),
+                                isDaily = false,
+                                issueNumber = null,
+                                dateIso = todayIso,
+                                title = "${expedition.emoji} ${expedition.title}",
+                                isJourneyMode = true,
+                            )
+                        },
+                        onPlaySurvival = {
+                            val deck = repo.survivalDeck(selectedMode)
+                            screen = Screen.Play(
+                                deck = deck,
+                                startIndex = 0,
+                                initialResults = emptyList(),
+                                isDaily = false,
+                                issueNumber = null,
+                                dateIso = todayIso,
+                                title = "Survival Fuel Run",
+                                isSurvivalMode = true,
+                            )
+                        },
+                        onPlayWeeklyTournament = {
+                            val deck = repo.weeklyTournamentDeck(selectedMode, today)
+                            screen = Screen.Play(
+                                deck = deck,
+                                startIndex = 0,
+                                initialResults = emptyList(),
+                                isDaily = false,
+                                issueNumber = null,
+                                dateIso = todayIso,
+                                title = "Weekly #$weeklyTourneyNumber",
+                                isWeeklyTournament = true,
+                            )
+                        },
+                        onOpenWeeklyLeaderboard = { screen = Screen.WeeklyLeaderboard },
+                        onOpenCustomCreator = { screen = Screen.CustomCreator },
+                        onStartFriendDuel = {
+                            val code = "WW-${Random.nextInt(1000, 9999)}"
                             val deck = repo.deckFromSeed(selectedMode, code, count = 5)
                             screen = Screen.Play(
                                 deck = deck,
@@ -339,7 +484,22 @@ fun WishYouWereApp() {
                                 isDaily = false,
                                 issueNumber = null,
                                 dateIso = todayIso,
-                                title = "Challenge $code",
+                                title = "Duel $code",
+                                challengeSeedCode = code,
+                            )
+                        },
+                        onPlayChallenge = { code ->
+                            val clean = code.trim().uppercase()
+                            val deck = repo.deckFromSeed(selectedMode, clean, count = 5)
+                            screen = Screen.Play(
+                                deck = deck,
+                                startIndex = 0,
+                                initialResults = emptyList(),
+                                isDaily = false,
+                                issueNumber = null,
+                                dateIso = todayIso,
+                                title = "Challenge $clean",
+                                challengeSeedCode = clean,
                             )
                         },
                         onPlayPassAndPlay = { screen = Screen.PassAndPlaySetup },
@@ -362,7 +522,7 @@ fun WishYouWereApp() {
                         },
                         onJoinOnlineRoom = {
                             onlineError = null
-                            screen = Screen.OnlineJoin
+                            screen = Screen.OnlineJoin()
                         },
                         onOpenAlbum = { screen = Screen.Album },
                         onCloudBackup = {
@@ -420,6 +580,7 @@ fun WishYouWereApp() {
                             headerTitle = if (pState != null) "${pState.players[pState.playerIndex]}'s Turn" else s.title,
                             speedRunSeconds = if (s.isSpeedRun) speedRunTimeLeft else null,
                             isExpertMode = s.isExpertMode,
+                            isSurvivalMode = s.isSurvivalMode,
                             favorites = favoriteCardIds,
                             answeredTriviaIds = answeredTriviaIds,
                             onToggleFavorite = { id -> favoriteCardIds = HashSet(storage.toggleFavoriteCard(id)) },
@@ -487,8 +648,25 @@ fun WishYouWereApp() {
                                         screen = Screen.PassAndPlaySummary(scores = updatedScores)
                                     }
                                 } else {
+                                    var isNewSurvivalRec = false
+                                    if (s.isSurvivalMode && finalResults.isNotEmpty()) {
+                                        val total = finalResults.sumOf { it.score }
+                                        isNewSurvivalRec = storage.recordSurvivalRun(finalResults.size, total)
+                                        survivalBestCards = storage.getSurvivalBestCards()
+                                        survivalBestScore = storage.getSurvivalBestScore()
+                                    }
+                                    if (s.isWeeklyTournament && finalResults.isNotEmpty()) {
+                                        val total = finalResults.sumOf { it.score }
+                                        val avgDist = finalResults.map { it.distanceKm }.average()
+                                        weeklyBestScore = storage.recordWeeklyScore(currentWeekKey, selectedMode, total)
+                                        postWeeklyToLeaderboardIfSignedIn(total, avgDist)
+                                    }
                                     if (s.isDaily && s.issueNumber != null) {
                                         postDailyToLeaderboardIfSignedIn(finalResults, s.issueNumber, s.dateIso)
+                                    }
+                                    val milestone = storage.checkPendingMilestone(selectedMode)
+                                    if (milestone != null) {
+                                        storage.markMilestoneShown(milestone.first)
                                     }
                                     screen = Screen.Summary(
                                         deck = s.deck,
@@ -496,6 +674,12 @@ fun WishYouWereApp() {
                                         issueNumber = s.issueNumber,
                                         deckTitle = s.title,
                                         isExpertMode = s.isExpertMode,
+                                        isJourneyMode = s.isJourneyMode,
+                                        isSurvivalMode = s.isSurvivalMode,
+                                        isNewSurvivalRecord = isNewSurvivalRec,
+                                        isWeeklyTournament = s.isWeeklyTournament,
+                                        challengeSeedCode = s.challengeSeedCode,
+                                        milestoneBannerText = milestone?.second,
                                     )
                                 }
                             },
@@ -510,10 +694,16 @@ fun WishYouWereApp() {
                         useMiles = useMiles,
                         deckTitle = s.deckTitle,
                         isExpertMode = s.isExpertMode,
-                        onOpenLeaderboard = if (s.issueNumber != null) {
-                            { screen = Screen.DailyLeaderboard }
-                        } else {
-                            null
+                        isJourneyMode = s.isJourneyMode,
+                        isSurvivalMode = s.isSurvivalMode,
+                        isNewSurvivalRecord = s.isNewSurvivalRecord,
+                        challengeSeedCode = s.challengeSeedCode,
+                        milestoneBannerText = s.milestoneBannerText,
+                        leaderboardLabel = if (s.isWeeklyTournament) "🏆 Weekly Tournament Board" else "🏆 View Daily Leaderboard",
+                        onOpenLeaderboard = when {
+                            s.isWeeklyTournament -> ({ screen = Screen.WeeklyLeaderboard })
+                            s.issueNumber != null -> ({ screen = Screen.DailyLeaderboard })
+                            else -> null
                         },
                         onDone = { screen = Screen.Home },
                     )
@@ -556,6 +746,50 @@ fun WishYouWereApp() {
                             }
                         }
                     }
+
+                    is Screen.WeeklyLeaderboard -> {
+                        val user = currentUser
+                        if (user == null) {
+                            CloudFeatureAuthScreen(
+                                title = "Sign in for Weekly Tournament",
+                                subtitle = "Sign in with Google to compete on the 6-card Weekly Global Tournament leaderboard.",
+                                onBack = { screen = Screen.Home },
+                                onAuthSuccess = { currentUser = Firebase.auth.currentUser },
+                            )
+                        } else {
+                            key(user.uid, currentWeekKey) {
+                                val weekBoardKey = WeeklyTournament.boardKey(today, selectedMode.key)
+                                DailyLeaderboardScreen(
+                                    dateIso = currentWeekKey,
+                                    issueNumber = weeklyTourneyNumber,
+                                    selectedMode = selectedMode,
+                                    currentUid = user.uid,
+                                    useMiles = useMiles,
+                                    canPostMyScore = weeklyBestScore > 0,
+                                    leaderboardRepo = leaderboardRepo,
+                                    onSelectMode = { switchMode(it) },
+                                    onPostMyScore = {
+                                        postWeeklyToLeaderboardIfSignedIn(weeklyBestScore, 0.0)
+                                        Toast.makeText(context, "Posting weekly best...", Toast.LENGTH_SHORT).show()
+                                    },
+                                    onBack = { screen = Screen.Home },
+                                    customBoardKey = weekBoardKey,
+                                    titleOverride = "Weekly Tournament",
+                                    subtitleOverride = "Week #$weeklyTourneyNumber · $currentWeekKey",
+                                    postButtonLabel = "Post Weekly Best ($weeklyBestScore pts)",
+                                    emptyTitle = "Be First on Week #$weeklyTourneyNumber",
+                                    emptyBody = "Play the 6-card Weekly Tournament in ${selectedMode.shortLabel} mode to claim #1 worldwide.",
+                                )
+                            }
+                        }
+                    }
+
+                    is Screen.CustomCreator -> CustomPostcardCreatorScreen(
+                        savedPostcards = customPostcards,
+                        onSave = { item -> customPostcards = storage.saveCustomPostcard(item) },
+                        onDelete = { id -> customPostcards = storage.deleteCustomPostcard(id) },
+                        onBack = { screen = Screen.Home },
+                    )
 
                     is Screen.Album -> AlbumScreen(
                         selectedMode = selectedMode,
@@ -655,7 +889,7 @@ fun WishYouWereApp() {
                                     },
                                     onSwitchToJoin = {
                                         onlineError = null
-                                        screen = Screen.OnlineJoin
+                                        screen = Screen.OnlineJoin()
                                     },
                                     onBack = {
                                         onlineError = null
@@ -676,9 +910,10 @@ fun WishYouWereApp() {
                                 onAuthSuccess = { currentUser = Firebase.auth.currentUser },
                             )
                         } else {
-                            key(user.uid) {
+                            key(user.uid, s.initialPin) {
                                 JoinRoomScreen(
                                     defaultName = storage.getTravelerName().ifBlank { user.displayName ?: "Explorer" },
+                                    initialPin = s.initialPin,
                                     isBusy = onlineBusy,
                                     errorMsg = onlineError,
                                     onJoinRoom = { pin, name ->
@@ -861,10 +1096,13 @@ private fun CloudFeatureAuthScreen(
             }
             Text("Cloud Account", style = MaterialTheme.typography.headlineSmall, color = colors.onBackground)
         }
-        Spacer(modifier = Modifier.height(28.dp))
+        Spacer(modifier = Modifier.height(20.dp))
         Column(
-            modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.Center,
+            modifier = Modifier
+                .fillMaxWidth()
+                .weight(1f)
+                .verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.Top,
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             CloudSignInGateCard(

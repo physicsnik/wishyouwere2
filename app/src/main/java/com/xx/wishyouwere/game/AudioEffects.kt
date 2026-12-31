@@ -36,4 +36,14 @@ object AudioEffects {
         if (!isSoundEnabled) return
         getToneGen()?.startTone(ToneGenerator.TONE_PROP_ACK, 80)
     }
+
+    fun playHintRevealSfx() {
+        if (!isSoundEnabled) return
+        getToneGen()?.startTone(ToneGenerator.TONE_PROP_BEEP2, 55)
+    }
+
+    fun playFuelWarningSfx() {
+        if (!isSoundEnabled) return
+        getToneGen()?.startTone(ToneGenerator.TONE_SUP_PIP, 75)
+    }
 }

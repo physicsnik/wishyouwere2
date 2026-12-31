@@ -3,10 +3,12 @@ package com.xx.wishyouwere.ui
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -15,9 +17,12 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
@@ -33,6 +38,7 @@ import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Email
 import androidx.compose.material.icons.filled.Explore
 import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.outlined.StarBorder
@@ -55,8 +61,14 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import kotlinx.coroutines.launch
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
@@ -78,6 +90,7 @@ import com.xx.wishyouwere.game.LatLon
 import com.xx.wishyouwere.data.WikimediaPhotoMeta
 import com.xx.wishyouwere.data.WikimediaPhotoRepository
 import com.xx.wishyouwere.game.GeoMath
+import com.xx.wishyouwere.game.PostcardShareRenderer
 import com.xx.wishyouwere.game.Scoring
 import com.xx.wishyouwere.ui.components.CancellationStamp
 import com.xx.wishyouwere.ui.components.MapArc
@@ -93,7 +106,14 @@ import com.xx.wishyouwere.ui.theme.StampTerracotta
 private enum class AlbumTab(val label: String, val icon: String) {
     PASSPORT("Passport", "🛂"),
     POSTCARDS("Postcards", "📮"),
-    STARRED("Starred", "⭐"),
+    STARRED("Bucket List", "⭐"),
+}
+
+private enum class AlbumSort(val label: String) {
+    STAMPED_FIRST("Stamped"),
+    HIGHEST_SCORE("Best Score"),
+    CLOSEST_PIN("Closest"),
+    UNSTAMPED_FIRST("Unstamped"),
 }
 
 @Composable
@@ -116,6 +136,8 @@ fun AlbumScreen(
     var inspectedCard by remember { mutableStateOf<PostcardEntry?>(null) }
     var activeTab by remember { mutableStateOf(AlbumTab.PASSPORT) }
     var selectedContinent by remember { mutableStateOf("All") }
+    var searchQuery by remember { mutableStateOf("") }
+    var sortMode by remember { mutableStateOf(AlbumSort.STAMPED_FIRST) }
 
     var travelerName by remember { mutableStateOf(storage.getTravelerName()) }
     var showNameEditDialog by remember { mutableStateOf(false) }
@@ -126,9 +148,20 @@ fun AlbumScreen(
     val streakFreezes = remember(records) { storage.getStreakFreezes() }
     val totalScore = remember(records, bonusTriviaPoints) { records.values.sumOf { it.bestScore } + bonusTriviaPoints }
     val rank = remember(totalScore) { storage.getPassportRank(totalScore) }
+    val accuracyTrend = remember(records, selectedMode) { storage.recentDailyAccuracyPoints(selectedMode, limit = 14) }
 
     val stampedCards = remember(cards, records) {
         cards.filter { records.containsKey(it.id) }
+    }
+
+    val continentAvgs = remember(stampedCards, records) {
+        stampedCards
+            .groupBy { it.continent }
+            .mapNotNull { (cont, list) ->
+                val scores = list.mapNotNull { records[it.id]?.bestScore }
+                if (scores.isEmpty()) null else cont to scores.average().toInt()
+            }
+            .sortedByDescending { it.second }
     }
 
     val countriesCount = remember(stampedCards) {
@@ -143,13 +176,29 @@ fun AlbumScreen(
         if (records.isEmpty()) 0.0 else records.values.sumOf { it.bestDistanceKm } / records.size
     }
 
-    val displayedCards = remember(cards, activeTab, selectedContinent, favorites, records) {
+    val displayedCards = remember(cards, activeTab, selectedContinent, searchQuery, sortMode, favorites, records) {
         val base = when (activeTab) {
             AlbumTab.STARRED -> cards.filter { favorites.contains(it.id) }
             else -> cards
         }
         val regionFiltered = base.filter { PostcardRepository.matchesRegion(it.continent, selectedContinent) }
-        regionFiltered.sortedWith(compareByDescending { records.containsKey(it.id) })
+        val q = searchQuery.trim()
+        val searched = if (q.isEmpty()) {
+            regionFiltered
+        } else {
+            regionFiltered.filter {
+                it.city.contains(q, ignoreCase = true) ||
+                    it.country.contains(q, ignoreCase = true) ||
+                    it.region.contains(q, ignoreCase = true) ||
+                    it.continent.contains(q, ignoreCase = true)
+            }
+        }
+        when (sortMode) {
+            AlbumSort.STAMPED_FIRST -> searched.sortedWith(compareByDescending { records.containsKey(it.id) })
+            AlbumSort.HIGHEST_SCORE -> searched.sortedWith(compareByDescending { records[it.id]?.bestScore ?: -1 })
+            AlbumSort.CLOSEST_PIN -> searched.sortedWith(compareBy { records[it.id]?.bestDistanceKm ?: Double.MAX_VALUE })
+            AlbumSort.UNSTAMPED_FIRST -> searched.sortedWith(compareBy { records.containsKey(it.id) })
+        }
     }
 
     val colors = MaterialTheme.colorScheme
@@ -159,15 +208,17 @@ fun AlbumScreen(
             .fillMaxSize()
             .background(colors.background),
     ) {
-        // Header
-        Row(
+        // Header — keep PostcardModeToggle on its own full-width row so title never crushes on narrow phones
+        Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 10.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
                 IconButton(onClick = onBack) {
                     Icon(
                         imageVector = Icons.AutoMirrored.Filled.ArrowBack,
@@ -175,17 +226,21 @@ fun AlbumScreen(
                         tint = colors.onBackground,
                     )
                 }
-                Column {
+                Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = "Passport & Journal",
                         style = MaterialTheme.typography.titleLarge ?: MaterialTheme.typography.headlineSmall,
                         color = colors.onBackground,
                         fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
                     Text(
                         text = "${records.size} of ${cards.size} stamped · ${rank.title}",
                         style = MaterialTheme.typography.bodySmall,
                         color = colors.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
                 }
             }
@@ -193,6 +248,7 @@ fun AlbumScreen(
             PostcardModeToggle(
                 selectedMode = selectedMode,
                 onSelectMode = onSelectMode,
+                modifier = Modifier.padding(horizontal = 6.dp),
             )
         }
 
@@ -201,7 +257,7 @@ fun AlbumScreen(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp, vertical = 4.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             AlbumTab.entries.forEach { tab ->
                 val selected = activeTab == tab
@@ -211,6 +267,7 @@ fun AlbumScreen(
                         .minimumInteractiveComponentSize()
                         .clip(RoundedCornerShape(12.dp))
                         .clickable { activeTab = tab },
+                    shape = RoundedCornerShape(12.dp),
                     color = if (selected) StampTerracotta else colors.surface,
                     border = BorderStroke(1.dp, if (selected) StampTerracotta else colors.outline),
                 ) {
@@ -220,7 +277,9 @@ fun AlbumScreen(
                         color = if (selected) OnAccentLight else colors.onSurface,
                         fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
                         textAlign = TextAlign.Center,
-                        modifier = Modifier.padding(vertical = 10.dp),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(vertical = 10.dp, horizontal = 4.dp),
                     )
                 }
             }
@@ -280,14 +339,32 @@ fun AlbumScreen(
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.Bottom,
                         ) {
-                            Column {
+                            Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
                                 Text("PASSPORT HOLDER", style = MaterialTheme.typography.labelSmall, color = AmberGold.copy(alpha = 0.7f))
-                                Text(travelerName, style = MaterialTheme.typography.titleLarge ?: MaterialTheme.typography.headlineSmall, color = Color.White, fontWeight = FontWeight.Bold)
+                                Text(
+                                    text = travelerName,
+                                    style = MaterialTheme.typography.titleLarge ?: MaterialTheme.typography.headlineSmall,
+                                    color = Color.White,
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
                             }
 
                             Column(horizontalAlignment = Alignment.End) {
-                                Text("${rank.iconEmoji} ${rank.title}", style = MaterialTheme.typography.titleMedium, color = AmberGold, fontWeight = FontWeight.Bold)
-                                Text("$totalScore pts · ❄️ $streakFreezes Freeze", style = MaterialTheme.typography.bodySmall, color = Color.White.copy(alpha = 0.85f))
+                                Text(
+                                    text = "${rank.iconEmoji} ${rank.title}",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    color = AmberGold,
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1,
+                                )
+                                Text(
+                                    text = "$totalScore pts · ❄️ $streakFreezes Freeze",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = Color.White.copy(alpha = 0.85f),
+                                    maxLines = 1,
+                                )
                             }
                         }
 
@@ -305,15 +382,30 @@ fun AlbumScreen(
 
                         Spacer(modifier = Modifier.height(16.dp))
 
-                        // 4-Stat Ledger Grid
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            StatBox("📮 Stamped", "${records.size}", Modifier.weight(1f))
-                            StatBox("🌍 Countries", "$countriesCount", Modifier.weight(1f))
-                            StatBox("🎯 Accuracy", "$avgAccuracy%", Modifier.weight(1f))
-                            StatBox("🧠 Trivia", "+$bonusTriviaPoints", Modifier.weight(1f))
+                        // 4-Stat Ledger Grid (2x2 on narrow phones, 1x4 on wider screens)
+                        BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+                            if (this.maxWidth < 340.dp) {
+                                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                                        StatBox("📮 Stamped", "${records.size}", Modifier.weight(1f))
+                                        StatBox("🌍 Countries", "$countriesCount", Modifier.weight(1f))
+                                    }
+                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                                        StatBox("🎯 Accuracy", "$avgAccuracy%", Modifier.weight(1f))
+                                        StatBox("🧠 Trivia", "+$bonusTriviaPoints", Modifier.weight(1f))
+                                    }
+                                }
+                            } else {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    StatBox("📮 Stamped", "${records.size}", Modifier.weight(1f))
+                                    StatBox("🌍 Countries", "$countriesCount", Modifier.weight(1f))
+                                    StatBox("🎯 Accuracy", "$avgAccuracy%", Modifier.weight(1f))
+                                    StatBox("🧠 Trivia", "+$bonusTriviaPoints", Modifier.weight(1f))
+                                }
+                            }
                         }
                     }
                 }
@@ -352,6 +444,87 @@ fun AlbumScreen(
                                 inspectedCard = cards.firstOrNull { it.id == tappedId }
                             },
                         )
+                    }
+                }
+
+                // 2b. Rich Passport Insights (Best/Toughest Continent & 14-Day Accuracy Trend)
+                if (continentAvgs.isNotEmpty() || accuracyTrend.size >= 2) {
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(16.dp),
+                        color = colors.surface,
+                        border = BorderStroke(1.dp, colors.outline),
+                    ) {
+                        Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Text(
+                                text = "PASSPORT INSIGHTS",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = colors.onSurfaceVariant,
+                                fontWeight = FontWeight.Bold,
+                                letterSpacing = 0.8.sp,
+                            )
+                            if (continentAvgs.isNotEmpty()) {
+                                val best = continentAvgs.first()
+                                val toughest = continentAvgs.last()
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    Surface(
+                                        modifier = Modifier.weight(1f),
+                                        shape = RoundedCornerShape(12.dp),
+                                        color = ForestGreen.copy(alpha = 0.12f),
+                                        border = BorderStroke(1.dp, ForestGreen.copy(alpha = 0.4f)),
+                                    ) {
+                                        Column(modifier = Modifier.padding(10.dp)) {
+                                            Text("BEST REGION", style = MaterialTheme.typography.labelSmall, color = ForestGreen, fontWeight = FontWeight.Bold)
+                                            Text(best.first, style = MaterialTheme.typography.titleSmall, color = colors.onSurface, fontWeight = FontWeight.Bold, maxLines = 1)
+                                            Text("Avg ${best.second} / 1000", style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+                                        }
+                                    }
+                                    Surface(
+                                        modifier = Modifier.weight(1f),
+                                        shape = RoundedCornerShape(12.dp),
+                                        color = StampTerracotta.copy(alpha = 0.12f),
+                                        border = BorderStroke(1.dp, StampTerracotta.copy(alpha = 0.4f)),
+                                    ) {
+                                        Column(modifier = Modifier.padding(10.dp)) {
+                                            Text("TOUGHEST", style = MaterialTheme.typography.labelSmall, color = StampTerracotta, fontWeight = FontWeight.Bold)
+                                            Text(toughest.first, style = MaterialTheme.typography.titleSmall, color = colors.onSurface, fontWeight = FontWeight.Bold, maxLines = 1)
+                                            Text("Avg ${toughest.second} / 1000", style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+                                        }
+                                    }
+                                }
+                            }
+                            if (accuracyTrend.size >= 2) {
+                                Text(
+                                    text = "Recent Daily Accuracy Trend (${accuracyTrend.size} days)",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = colors.onSurfaceVariant,
+                                )
+                                Canvas(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(68.dp),
+                                ) {
+                                    val w = size.width
+                                    val h = size.height
+                                    val stepX = w / (accuracyTrend.size - 1).coerceAtLeast(1)
+                                    val path = Path()
+                                    accuracyTrend.forEachIndexed { idx, (_, pct) ->
+                                        val x = idx * stepX
+                                        val y = h - (pct / 100f) * (h - 12f) - 6f
+                                        if (idx == 0) path.moveTo(x, y) else path.lineTo(x, y)
+                                        drawCircle(StampTerracotta, radius = 4.5f, center = Offset(x, y))
+                                    }
+                                    drawPath(
+                                        path = path,
+                                        color = ForestGreen,
+                                        style = Stroke(width = 3.5f, cap = StrokeCap.Round),
+                                    )
+                                }
+                            }
+                        }
                     }
                 }
 
@@ -399,16 +572,18 @@ fun AlbumScreen(
                                     }
 
                                     if (onPlayPractice != null) {
+                                        Spacer(modifier = Modifier.width(8.dp))
                                         OutlinedButton(
                                             onClick = { onPlayPractice(cont) },
-                                            modifier = Modifier.height(38.dp),
+                                            modifier = Modifier.heightIn(min = 48.dp),
                                             shape = RoundedCornerShape(10.dp),
+                                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
                                             border = BorderStroke(1.dp, colors.secondary),
                                             colors = ButtonDefaults.outlinedButtonColors(containerColor = colors.surface),
                                         ) {
                                             Icon(Icons.Filled.Explore, contentDescription = null, tint = colors.secondary, modifier = Modifier.size(14.dp))
                                             Spacer(modifier = Modifier.width(4.dp))
-                                            Text("Practice", style = MaterialTheme.typography.labelSmall, color = colors.secondary)
+                                            Text("Practice", style = MaterialTheme.typography.labelSmall, color = colors.secondary, maxLines = 1)
                                         }
                                     }
                                 }
@@ -501,19 +676,31 @@ fun AlbumScreen(
         } else {
             // POSTCARDS OR STARRED TAB VIEW
             Column(modifier = Modifier.fillMaxSize()) {
-                // Continent filter bar
-                val continents = listOf("All", "Europe", "Asia", "Americas", "Africa", "Oceania")
-                Row(
+                // Search Bar
+                OutlinedTextField(
+                    value = searchQuery,
+                    onValueChange = { searchQuery = it },
+                    placeholder = { Text("Search city, country, or region...") },
+                    leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null, modifier = Modifier.size(18.dp)) },
+                    singleLine = true,
+                    shape = RoundedCornerShape(12.dp),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 4.dp),
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        .padding(horizontal = 16.dp, vertical = 2.dp),
+                )
+
+                Spacer(modifier = Modifier.height(6.dp))
+
+                // Scrollable Continent Filter Chips (with North & South America split!)
+                val continents = listOf("All", "Europe", "Asia", "Americas", "North America", "South America", "Africa", "Oceania")
+                LazyRow(
+                    contentPadding = PaddingValues(horizontal = 16.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
-                    continents.forEach { reg ->
+                    items(continents) { reg ->
                         val selected = selectedContinent == reg
                         Surface(
                             modifier = Modifier
-                                .weight(1f)
                                 .minimumInteractiveComponentSize()
                                 .clip(RoundedCornerShape(999.dp))
                                 .clickable { selectedContinent = reg },
@@ -525,10 +712,36 @@ fun AlbumScreen(
                                 style = MaterialTheme.typography.labelSmall,
                                 color = if (selected) OnAccentLight else colors.onSurface,
                                 fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
-                                textAlign = TextAlign.Center,
                                 maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.padding(vertical = 8.dp, horizontal = 2.dp),
+                                modifier = Modifier.padding(vertical = 8.dp, horizontal = 12.dp),
+                            )
+                        }
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(6.dp))
+
+                // Sort Chips
+                LazyRow(
+                    contentPadding = PaddingValues(horizontal = 16.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    items(AlbumSort.entries) { sMode ->
+                        val selected = sortMode == sMode
+                        Surface(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(8.dp))
+                                .clickable { sortMode = sMode },
+                            color = if (selected) ForestGreen.copy(alpha = 0.16f) else colors.surface,
+                            border = BorderStroke(1.dp, if (selected) ForestGreen else colors.outline),
+                        ) {
+                            Text(
+                                text = "Sort: ${sMode.label}",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = if (selected) ForestGreen else colors.onSurfaceVariant,
+                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
+                                maxLines = 1,
+                                modifier = Modifier.padding(vertical = 6.dp, horizontal = 10.dp),
                             )
                         }
                     }
@@ -772,6 +985,7 @@ private fun AlbumDetailDialog(
     onDismiss: () -> Unit,
 ) {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     val colors = MaterialTheme.colorScheme
     var cachedMeta by remember(card.id, mode) { mutableStateOf<WikimediaPhotoMeta?>(null) }
 
@@ -984,18 +1198,25 @@ private fun AlbumDetailDialog(
                 ) {
                     Button(
                         onClick = {
-                            Scoring.shareToSocialApps(
-                                context = context,
-                                shareText = shareBody,
-                                title = "Share Postcard via Social Media, Email & More",
-                                subject = shareSubject,
-                            )
+                            scope.launch {
+                                PostcardShareRenderer.shareRenderedPostcard(
+                                    context = context,
+                                    card = card,
+                                    mode = mode,
+                                    score = record?.bestScore,
+                                    distanceKm = record?.bestDistanceKm,
+                                    useMiles = useMiles,
+                                    captionText = shareBody,
+                                    subject = shareSubject,
+                                )
+                            }
                         },
                         modifier = Modifier
                             .weight(1.3f)
                             .height(48.dp)
                             .testTag("album_share_social_button"),
                         shape = RoundedCornerShape(12.dp),
+                        contentPadding = PaddingValues(horizontal = 8.dp),
                         colors = ButtonDefaults.buttonColors(
                             containerColor = StampTerracotta,
                             contentColor = OnAccentLight,
@@ -1008,9 +1229,10 @@ private fun AlbumDetailDialog(
                         )
                         Spacer(modifier = Modifier.width(6.dp))
                         Text(
-                            text = "Share",
+                            text = "Share Card",
                             style = MaterialTheme.typography.labelLarge,
                             maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                         )
                     }
 
@@ -1027,6 +1249,7 @@ private fun AlbumDetailDialog(
                             .height(48.dp)
                             .testTag("album_share_email_button"),
                         shape = RoundedCornerShape(12.dp),
+                        contentPadding = PaddingValues(horizontal = 8.dp),
                         border = BorderStroke(1.2.dp, ForestGreen),
                         colors = ButtonDefaults.outlinedButtonColors(
                             containerColor = colors.surface,
@@ -1043,6 +1266,7 @@ private fun AlbumDetailDialog(
                             text = "Email",
                             style = MaterialTheme.typography.labelLarge,
                             maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                         )
                     }
                 }

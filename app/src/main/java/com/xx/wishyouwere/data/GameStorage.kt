@@ -332,6 +332,107 @@ class GameStorage(context: Context) {
         )
     }
 
+    // --- Endless Survival Records ---
+    fun getSurvivalBestCards(): Int = prefs.getInt("survival_best_cards", 0).coerceAtLeast(0)
+    fun getSurvivalBestScore(): Int = prefs.getInt("survival_best_score", 0).coerceAtLeast(0)
+
+    fun recordSurvivalRun(cardsStamped: Int, totalScore: Int): Boolean {
+        val prevCards = getSurvivalBestCards()
+        val prevScore = getSurvivalBestScore()
+        val isNewRecord = cardsStamped > prevCards || (cardsStamped == prevCards && totalScore > prevScore)
+        if (isNewRecord) {
+            prefs.edit()
+                .putInt("survival_best_cards", maxOf(prevCards, cardsStamped))
+                .putInt("survival_best_score", maxOf(prevScore, totalScore))
+                .apply()
+        }
+        return isNewRecord
+    }
+
+    // --- Weekly Global Tournament ---
+    fun getWeeklyBestScore(weekKey: String, mode: PostcardMode): Int =
+        prefs.getInt("weekly_best_${weekKey}_${mode.key}", 0).coerceAtLeast(0)
+
+    fun recordWeeklyScore(weekKey: String, mode: PostcardMode, score: Int): Int {
+        val best = maxOf(getWeeklyBestScore(weekKey, mode), score)
+        prefs.edit().putInt("weekly_best_${weekKey}_${mode.key}", best).apply()
+        return best
+    }
+
+    // --- Milestone & In-App Review Prompt Tracking ---
+    fun getShownMilestoneIds(): Set<String> =
+        HashSet(prefs.getStringSet("shown_milestone_ids", emptySet()) ?: emptySet())
+
+    fun markMilestoneShown(id: String) {
+        val next = getShownMilestoneIds().toMutableSet().apply { add(id) }
+        prefs.edit().putStringSet("shown_milestone_ids", HashSet(next)).apply()
+    }
+
+    /**
+     * Checks whether the player just crossed a feel-good milestone worth celebrating
+     * (and optionally inviting them to rate on Google Play).
+     */
+    fun checkPendingMilestone(mode: PostcardMode): Pair<String, String>? {
+        val shown = getShownMilestoneIds()
+        val state = loadModeState(mode)
+        val candidates = listOf(
+            "first_bullseye" to (state.album.values.any { it.bestScore >= 960 } to "Dead-On Postmark! You nailed a destination within 25 km."),
+            "streak_3" to ((state.streakCount >= 3) to "3-Day Explorer Streak! You're on a roll across the atlas."),
+            "stamps_10" to ((state.album.size >= 10) to "10 Postcards Stamped! Your Passport is filling fast."),
+            "stamps_25" to ((state.album.size >= 25) to "25 Destinations Collected! True Cartographer status."),
+        )
+        for ((id, pair) in candidates) {
+            if (pair.first && !shown.contains(id)) {
+                return id to pair.second
+            }
+        }
+        return null
+    }
+
+    // --- Rich Passport Insights: Last 14 Daily Scores / Avg Accuracy ---
+    fun recentDailyAccuracyPoints(mode: PostcardMode, limit: Int = 14): List<Pair<String, Int>> {
+        val history = loadModeState(mode).dailyHistory
+        return history.values
+            .filter { it.results.isNotEmpty() }
+            .sortedBy { it.dateIso }
+            .takeLast(limit)
+            .map { day ->
+                val avgPct = (day.results.map { it.score }.average() / 10.0).toInt().coerceIn(0, 100)
+                day.dateIso.takeLast(5) to avgPct
+            }
+    }
+
+    // --- Custom Postcards ("Send Your Own WishYouWere") ---
+    fun loadCustomPostcards(): List<com.xx.wishyouwere.game.CustomPostcardItem> {
+        val raw = prefs.getString("custom_postcards_json", null) ?: return emptyList()
+        return runCatching {
+            json.decodeFromString(
+                kotlinx.serialization.builtins.ListSerializer(com.xx.wishyouwere.game.CustomPostcardItem.serializer()),
+                raw,
+            )
+        }.getOrDefault(emptyList())
+    }
+
+    fun saveCustomPostcard(item: com.xx.wishyouwere.game.CustomPostcardItem): List<com.xx.wishyouwere.game.CustomPostcardItem> {
+        val next = (listOf(item) + loadCustomPostcards().filterNot { it.id == item.id }).take(30)
+        val encoded = json.encodeToString(
+            kotlinx.serialization.builtins.ListSerializer(com.xx.wishyouwere.game.CustomPostcardItem.serializer()),
+            next,
+        )
+        prefs.edit().putString("custom_postcards_json", encoded).apply()
+        return next
+    }
+
+    fun deleteCustomPostcard(id: String): List<com.xx.wishyouwere.game.CustomPostcardItem> {
+        val next = loadCustomPostcards().filterNot { it.id == id }
+        val encoded = json.encodeToString(
+            kotlinx.serialization.builtins.ListSerializer(com.xx.wishyouwere.game.CustomPostcardItem.serializer()),
+            next,
+        )
+        prefs.edit().putString("custom_postcards_json", encoded).apply()
+        return next
+    }
+
     companion object {
         const val MAX_STREAK_FREEZES = 3
         const val BONUS_TRIVIA_REWARD = 100

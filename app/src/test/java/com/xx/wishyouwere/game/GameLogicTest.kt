@@ -229,4 +229,69 @@ class GameLogicTest {
         assertTrue(text.contains("Home to over 1,600 Buddhist temples."))
         assertTrue(text.contains(Scoring.PLAY_STORE_URL))
     }
+
+    @Test
+    fun testWeeklyTournamentDeterministicSixCards() {
+        val catalog = (1..40).map { i ->
+            com.xx.wishyouwere.data.PostcardEntry(
+                id = "card-${i.toString().padStart(2, '0')}",
+                city = "City $i",
+                country = "Country $i",
+                iso2 = "XX",
+                lat = 0.0,
+                lon = 0.0,
+                continent = "Europe",
+            )
+        }
+        val monday = java.time.LocalDate.of(2026, 12, 28)
+        val friday = java.time.LocalDate.of(2027, 1, 1)
+        val nextMonday = java.time.LocalDate.of(2027, 1, 4)
+
+        val deck1 = WeeklyTournament.buildSharedDeck(catalog, monday)
+        val deck2 = WeeklyTournament.buildSharedDeck(catalog, friday)
+        val deckNext = WeeklyTournament.buildSharedDeck(catalog, nextMonday)
+
+        assertEquals(WeeklyTournament.CARDS_PER_TOURNAMENT, deck1.size)
+        assertEquals(deck1.map { it.id }, deck2.map { it.id })
+        assertNotEquals(deck1.map { it.id }, deckNext.map { it.id })
+    }
+
+    @Test
+    fun testProgressiveHintHelperHemisphereAndOffset() {
+        val tokyo = com.xx.wishyouwere.data.PostcardEntry(
+            id = "jp-tokyo",
+            city = "Tokyo",
+            country = "Japan",
+            iso2 = "JP",
+            lat = 35.6762,
+            lon = 139.6503,
+            continent = "Asia",
+        )
+        val hint = ProgressiveHintHelper.hemisphereAndContinent(tokyo)
+        assertTrue(hint.contains("Asia"))
+        assertTrue(hint.contains("Northern"))
+        assertTrue(hint.contains("Eastern"))
+
+        val center = ProgressiveHintHelper.offsetRadarCenter(tokyo)
+        val distKm = GeoMath.haversineKm(tokyo.lat, tokyo.lon, center.lat, center.lon)
+        // Must actually contain Tokyo within the 1,500 km radar circle
+        assertTrue(distKm < ProgressiveHintHelper.RADAR_RADIUS_KM)
+        assertTrue(distKm > 100.0)
+    }
+
+    @Test
+    fun testSurvivalRulesConstants() {
+        assertEquals(15_000.0, SurvivalRules.INITIAL_FUEL_KM, 0.001)
+        assertEquals(1_000.0, SurvivalRules.BULLSEYE_BONUS_FUEL_KM, 0.001)
+        assertEquals(25.0, SurvivalRules.BULLSEYE_THRESHOLD_KM, 0.001)
+    }
+
+    @Test
+    fun testChallengeInviteIncludesSeedAndPlayStoreLink() {
+        val invite = Scoring.buildChallengeInviteText("WW-4821", 4320, 5000)
+        assertTrue(invite.contains("WW-4821"))
+        assertTrue(invite.contains("4320"))
+        assertTrue(invite.contains("wishyouwere://challenge?code=WW-4821"))
+        assertTrue(invite.contains(Scoring.PLAY_STORE_URL))
+    }
 }

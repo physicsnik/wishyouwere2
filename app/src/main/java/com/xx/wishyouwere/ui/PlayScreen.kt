@@ -16,6 +16,9 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
@@ -54,10 +57,16 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableDoubleStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
+import kotlinx.coroutines.launch
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.style.TextAlign
@@ -76,7 +85,10 @@ import com.xx.wishyouwere.data.WikimediaPhotoRepository
 import com.xx.wishyouwere.game.BonusTriviaEngine
 import com.xx.wishyouwere.game.GeoMath
 import com.xx.wishyouwere.game.LatLon
+import com.xx.wishyouwere.game.PostcardShareRenderer
+import com.xx.wishyouwere.game.ProgressiveHintHelper
 import com.xx.wishyouwere.game.Scoring
+import com.xx.wishyouwere.game.SurvivalRules
 import com.xx.wishyouwere.ui.components.PostcardVisual
 import com.xx.wishyouwere.ui.components.WorldMapCanvas
 import com.xx.wishyouwere.ui.components.CompassDial
@@ -99,6 +111,7 @@ fun PlayScreen(
     headerTitle: String? = null,
     speedRunSeconds: Int? = null,
     isExpertMode: Boolean = false,
+    isSurvivalMode: Boolean = false,
     favorites: Set<String> = emptySet(),
     answeredTriviaIds: Set<String> = emptySet(),
     onToggleFavorite: (String) -> Unit = {},
@@ -109,6 +122,8 @@ fun PlayScreen(
     onFinishDeck: (List<CardGuessResult>) -> Unit,
 ) {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val haptic = LocalHapticFeedback.current
     val density = LocalDensity.current
     val colors = MaterialTheme.colorScheme
     val accent = if (mode == PostcardMode.CARTOON) StampTerracotta else ForestGreen
@@ -120,13 +135,22 @@ fun PlayScreen(
     var selectedPin by remember(currentIndex) { mutableStateOf<LatLon?>(null) }
     var isDrawerOpen by remember(currentIndex) { mutableStateOf(false) }
     var showHint by remember(currentIndex) { mutableStateOf(false) }
+    var continentHintUsed by remember(currentIndex) { mutableStateOf(false) }
+    var radarHintUsed by remember(currentIndex) { mutableStateOf(false) }
     var currentPhotoMeta by remember(currentIndex, mode) { mutableStateOf<WikimediaPhotoMeta?>(null) }
     var speedRunFinished by remember { mutableStateOf(false) }
+    var remainingFuelKm by remember { mutableDoubleStateOf(SurvivalRules.INITIAL_FUEL_KM) }
+    var lastFuelGain by remember(currentIndex) { mutableIntStateOf(0) }
 
     val safeIndex = currentIndex.coerceIn(0, (deck.size - 1).coerceAtLeast(0))
     val card = deck[safeIndex]
     val currentResult = results.firstOrNull { it.cardId == card.id }
     val isStamped = currentResult != null
+    val activeRadarCenter = remember(card.id, radarHintUsed) {
+        if (radarHintUsed && !isExpertMode) ProgressiveHintHelper.offsetRadarCenter(card) else null
+    }
+    val currentHintPenalty = (if (continentHintUsed) ProgressiveHintHelper.CONTINENT_HINT_COST else 0) +
+        (if (radarHintUsed) ProgressiveHintHelper.RADAR_HINT_COST else 0)
 
     val flipRotation by animateFloatAsState(
         targetValue = if (isStamped) 180f else 0f,
@@ -162,11 +186,14 @@ fun PlayScreen(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 10.dp, vertical = 10.dp),
+                    .padding(horizontal = 8.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.weight(1f).padding(end = 6.dp),
+                ) {
                     IconButton(onClick = onBack) {
                         Icon(
                             imageVector = Icons.AutoMirrored.Filled.ArrowBack,
@@ -174,21 +201,25 @@ fun PlayScreen(
                             tint = colors.onBackground,
                         )
                     }
-                    Column {
+                    Column(modifier = Modifier.weight(1f)) {
                         Text(
                             text = headerTitle ?: (if (isDaily && issueNumber != null) "Issue #$issueNumber" else "Practice"),
                             style = MaterialTheme.typography.titleMedium,
                             color = colors.onBackground,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                         )
                         Text(
                             text = "Card ${currentIndex + 1} of ${deck.size} · ${mode.shortLabel}",
                             style = MaterialTheme.typography.bodySmall,
                             color = colors.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                         )
                     }
                 }
 
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
                     if (speedRunSeconds != null) {
                         Surface(
                             shape = RoundedCornerShape(999.dp),
@@ -197,6 +228,26 @@ fun PlayScreen(
                             Text(
                                 text = "⏱️ ${speedRunSeconds}s",
                                 style = MaterialTheme.typography.labelLarge,
+                                color = Color.White,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                            )
+                        }
+                    }
+
+                    if (isSurvivalMode) {
+                        val fuelColor = when {
+                            remainingFuelKm <= 3000 -> StampTerracotta
+                            remainingFuelKm <= 6500 -> AmberGold
+                            else -> ForestGreen
+                        }
+                        Surface(
+                            shape = RoundedCornerShape(999.dp),
+                            color = fuelColor,
+                        ) {
+                            Text(
+                                text = "⛽ ${Scoring.formatDistance(remainingFuelKm, useMiles)}",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold,
                                 color = Color.White,
                                 modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
                             )
@@ -215,6 +266,35 @@ fun PlayScreen(
                             modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
                         )
                     }
+                }
+            }
+
+            if (isSurvivalMode) {
+                val fuelPct = (remainingFuelKm / SurvivalRules.INITIAL_FUEL_KM).toFloat().coerceIn(0f, 1f)
+                LinearProgressIndicator(
+                    progress = { fuelPct },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 18.dp)
+                        .height(5.dp)
+                        .clip(RoundedCornerShape(999.dp)),
+                    color = when {
+                        fuelPct <= 0.2f -> StampTerracotta
+                        fuelPct <= 0.45f -> AmberGold
+                        else -> ForestGreen
+                    },
+                    trackColor = colors.surfaceVariant,
+                )
+                if (lastFuelGain > 0 && isStamped) {
+                    Text(
+                        text = "🎯 Dead-On Bonus: +${Scoring.formatDistance(SurvivalRules.BULLSEYE_BONUS_FUEL_KM, useMiles)} fuel!",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = ForestGreen,
+                        modifier = Modifier
+                            .align(Alignment.CenterHorizontally)
+                            .padding(top = 4.dp),
+                    )
                 }
             }
 
@@ -594,43 +674,123 @@ fun PlayScreen(
                             )
                         }
                     } else {
-                        AnimatedVisibility(visible = showHint, enter = fadeIn(), exit = fadeOut()) {
+                        AnimatedVisibility(
+                            visible = showHint || continentHintUsed || radarHintUsed,
+                            enter = fadeIn(),
+                            exit = fadeOut(),
+                        ) {
                             Surface(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(bottom = 10.dp),
+                                    .padding(bottom = 8.dp),
                                 shape = RoundedCornerShape(12.dp),
                                 color = colors.surface,
                                 border = BorderStroke(1.dp, colors.outline),
                             ) {
-                                Text(
-                                    text = card.hint,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = colors.onSurface,
+                                Column(
                                     modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
-                                )
+                                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                                ) {
+                                    if (showHint) {
+                                        Text(
+                                            text = card.hint,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = colors.onSurface,
+                                        )
+                                    }
+                                    if (continentHintUsed) {
+                                        Text(
+                                            text = "🧭 ${ProgressiveHintHelper.hemisphereAndContinent(card)}",
+                                            style = MaterialTheme.typography.labelMedium,
+                                            fontWeight = FontWeight.Bold,
+                                            color = colors.secondary,
+                                        )
+                                    }
+                                    if (radarHintUsed) {
+                                        Text(
+                                            text = "📡 Radar zone active on map (1,500 km radius)",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontWeight = FontWeight.Bold,
+                                            color = AmberGold,
+                                        )
+                                    }
+                                }
                             }
                         }
 
-                        Row(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(999.dp))
-                                .clickable { showHint = !showHint }
-                                .padding(horizontal = 14.dp, vertical = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically,
+                        @OptIn(ExperimentalLayoutApi::class)
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                            modifier = Modifier.fillMaxWidth(),
                         ) {
-                            Icon(
-                                imageVector = Icons.Filled.Lightbulb,
-                                contentDescription = null,
-                                tint = AmberGold,
-                                modifier = Modifier.size(16.dp),
-                            )
-                            Spacer(modifier = Modifier.width(5.dp))
-                            Text(
-                                text = if (showHint) "Hide clue" else "Show clue",
-                                style = MaterialTheme.typography.labelLarge,
-                                color = colors.onSurfaceVariant,
-                            )
+                            Surface(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(999.dp))
+                                    .clickable {
+                                        showHint = !showHint
+                                        if (showHint) com.xx.wishyouwere.game.AudioEffects.playHintRevealSfx()
+                                    },
+                                shape = RoundedCornerShape(999.dp),
+                                color = if (showHint) AmberGold.copy(alpha = 0.16f) else colors.surface,
+                                border = BorderStroke(1.dp, colors.outline),
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Icon(Icons.Filled.Lightbulb, contentDescription = null, tint = AmberGold, modifier = Modifier.size(14.dp))
+                                    Spacer(modifier = Modifier.width(4.dp))
+                                    Text(
+                                        text = if (showHint) "Hide" else "Clue",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        color = colors.onSurface,
+                                    )
+                                }
+                            }
+
+                            Surface(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(999.dp))
+                                    .clickable(enabled = !continentHintUsed) {
+                                        continentHintUsed = true
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        com.xx.wishyouwere.game.AudioEffects.playHintRevealSfx()
+                                    },
+                                shape = RoundedCornerShape(999.dp),
+                                color = if (continentHintUsed) colors.secondary.copy(alpha = 0.16f) else colors.surface,
+                                border = BorderStroke(1.dp, if (continentHintUsed) colors.secondary else colors.outline),
+                            ) {
+                                Text(
+                                    text = if (continentHintUsed) "Region ✓" else "Region (-${ProgressiveHintHelper.CONTINENT_HINT_COST})",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = if (continentHintUsed) colors.secondary else colors.onSurfaceVariant,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
+                                )
+                            }
+
+                            Surface(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(999.dp))
+                                    .clickable(enabled = !radarHintUsed) {
+                                        radarHintUsed = true
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        com.xx.wishyouwere.game.AudioEffects.playHintRevealSfx()
+                                    },
+                                shape = RoundedCornerShape(999.dp),
+                                color = if (radarHintUsed) AmberGold.copy(alpha = 0.2f) else colors.surface,
+                                border = BorderStroke(1.dp, if (radarHintUsed) AmberGold else colors.outline),
+                            ) {
+                                Text(
+                                    text = if (radarHintUsed) "Radar ✓" else "Radar (-${ProgressiveHintHelper.RADAR_HINT_COST})",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = if (radarHintUsed) AmberGold else colors.onSurfaceVariant,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
+                                )
+                            }
                         }
                     }
                 }
@@ -682,8 +842,9 @@ fun PlayScreen(
                     }
                 }
             } else {
-                // Next Card / Finish Issue button + Share Postcard button
-                val isLast = currentIndex >= deck.lastIndex
+                // Next Card / Finish Issue button + Rendered PNG Share Postcard button
+                val outOfFuel = isSurvivalMode && remainingFuelKm <= 0.0
+                val isLast = currentIndex >= deck.lastIndex || outOfFuel
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -693,28 +854,40 @@ fun PlayScreen(
                     OutlinedButton(
                         onClick = {
                             val curResult = currentResult
-                            val intent = Scoring.sharePostcardIntent(
+                            val caption = Scoring.buildSingleCardShareText(
                                 cardCity = card.city,
                                 cardCountry = card.country,
                                 score = curResult?.score ?: 1000,
                                 distanceKm = curResult?.distanceKm ?: 0.0,
                                 useMiles = useMiles,
                             )
-                            runCatching { context.startActivity(intent) }
+                            scope.launch {
+                                PostcardShareRenderer.shareRenderedPostcard(
+                                    context = context,
+                                    card = card,
+                                    mode = mode,
+                                    score = curResult?.score,
+                                    distanceKm = curResult?.distanceKm,
+                                    useMiles = useMiles,
+                                    captionText = caption,
+                                    subject = "WishYouWere Postcard from ${card.city}, ${card.country}",
+                                )
+                            }
                         },
                         modifier = Modifier.height(52.dp),
                         shape = RoundedCornerShape(14.dp),
                         border = BorderStroke(1.dp, colors.outline),
                         colors = ButtonDefaults.outlinedButtonColors(containerColor = colors.surface),
                     ) {
-                        Icon(Icons.Filled.Share, contentDescription = "Share", tint = colors.onSurface, modifier = Modifier.size(18.dp))
+                        Icon(Icons.Filled.Share, contentDescription = "Share postcard image", tint = colors.onSurface, modifier = Modifier.size(18.dp))
                     }
 
                     Button(
                         onClick = {
-                            if (currentIndex >= deck.lastIndex) {
+                            if (isLast) {
                                 onFinishDeck(results)
                             } else {
+                                com.xx.wishyouwere.game.AudioEffects.playCardFlipSfx()
                                 currentIndex = (currentIndex + 1).coerceAtMost(deck.lastIndex)
                             }
                         },
@@ -722,16 +895,23 @@ fun PlayScreen(
                             .weight(1f)
                             .height(52.dp),
                         shape = RoundedCornerShape(14.dp),
+                        contentPadding = PaddingValues(horizontal = 12.dp),
                         colors = ButtonDefaults.buttonColors(
-                            containerColor = ForestGreen,
+                            containerColor = if (outOfFuel) StampTerracotta else ForestGreen,
                             contentColor = OnAccentLight,
                         ),
                     ) {
                         Text(
-                            text = if (isLast) "View Summary" else "Next Postcard",
+                            text = when {
+                                outOfFuel -> "Out of Fuel · Summary"
+                                isLast -> "View Summary"
+                                else -> "Next Postcard"
+                            },
                             style = MaterialTheme.typography.labelLarge,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                         )
-                        Spacer(modifier = Modifier.width(8.dp))
+                        Spacer(modifier = Modifier.width(6.dp))
                         Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = null, modifier = Modifier.size(18.dp))
                     }
                 }
@@ -809,6 +989,8 @@ fun PlayScreen(
                             modifier = Modifier.fillMaxSize(),
                             interactive = true,
                             guessPin = selectedPin,
+                            hintRadarCenter = activeRadarCenter,
+                            hintRadarRadiusKm = ProgressiveHintHelper.RADAR_RADIUS_KM,
                             onDropPin = { pin -> selectedPin = pin },
                         )
                     }
@@ -825,7 +1007,8 @@ fun PlayScreen(
                             onClick = {
                                 val pin = selectedPin ?: return@Button
                                 val distKm = GeoMath.haversineKm(pin.lat, pin.lon, card.lat, card.lon)
-                                val score = Scoring.scoreFromDistanceKm(distKm, isExpertMode = isExpertMode)
+                                val rawScore = Scoring.scoreFromDistanceKm(distKm, isExpertMode = isExpertMode)
+                                val score = (rawScore - currentHintPenalty).coerceAtLeast(0)
                                 val newRes = CardGuessResult(
                                     cardId = card.id,
                                     guessLat = pin.lat,
@@ -836,7 +1019,16 @@ fun PlayScreen(
                                 )
                                 val updated = results.filterNot { it.cardId == card.id } + newRes
                                 results = updated
-                                val allDone = updated.size >= deck.size
+                                if (isSurvivalMode) {
+                                    val bonus = if (distKm <= SurvivalRules.BULLSEYE_THRESHOLD_KM) SurvivalRules.BULLSEYE_BONUS_FUEL_KM else 0.0
+                                    lastFuelGain = bonus.toInt()
+                                    remainingFuelKm = (remainingFuelKm - distKm + bonus).coerceAtLeast(0.0)
+                                    if (remainingFuelKm <= 3000.0) {
+                                        com.xx.wishyouwere.game.AudioEffects.playFuelWarningSfx()
+                                    }
+                                }
+                                val allDone = updated.size >= deck.size || (isSurvivalMode && remainingFuelKm <= 0.0)
+                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                                 com.xx.wishyouwere.game.AudioEffects.playPostmarkStampSfx()
                                 onCardStamped(newRes, allDone)
                             },

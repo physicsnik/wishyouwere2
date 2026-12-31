@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -36,13 +37,17 @@ import androidx.compose.material.icons.filled.CloudDownload
 import androidx.compose.material.icons.filled.CloudOff
 import androidx.compose.material.icons.filled.CloudUpload
 import androidx.compose.material.icons.filled.CollectionsBookmark
+import androidx.compose.material.icons.filled.Create
 import androidx.compose.material.icons.filled.Email
 import androidx.compose.material.icons.filled.EmojiEvents
 import androidx.compose.material.icons.filled.Explore
+import androidx.compose.material.icons.filled.FlightTakeoff
 import androidx.compose.material.icons.filled.Group
 import androidx.compose.material.icons.filled.LocalFireDepartment
+import androidx.compose.material.icons.filled.LocalGasStation
 import androidx.compose.material.icons.filled.MarkEmailRead
 import androidx.compose.material.icons.filled.Public
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.Timer
 import androidx.compose.material.icons.filled.VpnKey
@@ -87,6 +92,7 @@ import com.xx.wishyouwere.data.PersistedModeState
 import com.xx.wishyouwere.data.PostcardMode
 import com.xx.wishyouwere.data.ScheduledIssue
 import com.xx.wishyouwere.data.ThemedDeckPack
+import com.xx.wishyouwere.game.JourneyExpedition
 import com.xx.wishyouwere.game.Scoring
 import com.xx.wishyouwere.ui.components.PostcardModeToggle
 import com.xx.wishyouwere.ui.theme.AmberGold
@@ -107,6 +113,11 @@ fun HomeScreen(
     dailyReminderEnabled: Boolean = false,
     streakFreezes: Int = 1,
     bonusTriviaPoints: Int = 0,
+    survivalBestCards: Int = 0,
+    survivalBestScore: Int = 0,
+    weeklyTourneyNumber: Int = 1,
+    weeklyBestScore: Int = 0,
+    customPostcardsCount: Int = 0,
     signedInDisplayName: String? = null,
     isCloudSyncBusy: Boolean = false,
     currentThemeStyle: AppThemeStyle = AppThemeStyle.PARCHMENT,
@@ -122,6 +133,12 @@ fun HomeScreen(
     onOpenLeaderboard: () -> Unit = {},
     onPlayPractice: (String?) -> Unit,
     onPlayThemedDeck: (ThemedDeckPack) -> Unit = {},
+    onPlayJourney: (JourneyExpedition) -> Unit = {},
+    onPlaySurvival: () -> Unit = {},
+    onPlayWeeklyTournament: () -> Unit = {},
+    onOpenWeeklyLeaderboard: () -> Unit = {},
+    onOpenCustomCreator: () -> Unit = {},
+    onStartFriendDuel: () -> Unit = {},
     onPlayChallenge: (String) -> Unit,
     onPlayPassAndPlay: () -> Unit,
     onPlaySpeedRun: () -> Unit,
@@ -138,7 +155,16 @@ fun HomeScreen(
     val dailyDone = dailyProgress?.completed == true
     val dailyCount = dailyProgress?.results?.size ?: 0
     val albumCount = modeState.album.size
-    val regions = listOf("All", "Europe", "Asia", "Americas", "Africa", "Oceania")
+    val regions = listOf(
+        "All",
+        "Europe",
+        "Asia",
+        "Americas",
+        "North America",
+        "South America",
+        "Africa",
+        "Oceania",
+    )
 
     val context = LocalContext.current
     var selectedRegion by rememberSaveable { mutableStateOf("All") }
@@ -190,23 +216,27 @@ fun HomeScreen(
             .background(colors.background),
     ) {
         val isWide = this.maxWidth >= 680.dp
+        val isNarrow = this.maxWidth < 430.dp
+        val horizontalPad = when {
+            isWide -> 32.dp
+            this.maxWidth < 360.dp -> 12.dp
+            else -> 16.dp
+        }
 
         Column(
             modifier = Modifier
+                .widthIn(max = 1040.dp)
+                .align(Alignment.TopCenter)
                 .fillMaxSize()
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = if (isWide) 32.dp else 18.dp, vertical = 14.dp),
+                .padding(horizontal = horizontalPad, vertical = 12.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            // Top Bar
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
+            // Top Bar — 2-row editorial masthead on narrow phones so the brand title never gets crushed
+            val brandSection: @Composable (Modifier) -> Unit = { mod ->
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.weight(1f),
+                    modifier = mod,
                 ) {
                     Surface(
                         shape = CircleShape,
@@ -255,12 +285,16 @@ fun HomeScreen(
                             style = MaterialTheme.typography.bodySmall,
                             color = colors.onSurfaceVariant,
                             maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                         )
                     }
                 }
+            }
 
+            val utilityPills: @Composable (Modifier, Arrangement.Horizontal) -> Unit = { mod, arr ->
                 Row(
-                    horizontalArrangement = Arrangement.spacedBy(2.dp),
+                    modifier = mod,
+                    horizontalArrangement = arr,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     TopActionPill(
@@ -306,6 +340,37 @@ fun HomeScreen(
                 }
             }
 
+            if (isNarrow) {
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    brandSection(Modifier.fillMaxWidth())
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(14.dp),
+                        color = colors.surface.copy(alpha = 0.72f),
+                        border = BorderStroke(1.dp, colors.outline.copy(alpha = 0.65f)),
+                    ) {
+                        utilityPills(
+                            Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 4.dp),
+                            Arrangement.SpaceEvenly,
+                        )
+                    }
+                }
+            } else {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    brandSection(Modifier.weight(1f))
+                    utilityPills(Modifier, Arrangement.spacedBy(2.dp))
+                }
+            }
+
             Spacer(modifier = Modifier.height(10.dp))
 
             // Embossed Dark-Plum Passport Bar with Gold Crest
@@ -345,6 +410,8 @@ fun HomeScreen(
                                 fontWeight = FontWeight.ExtraBold,
                                 color = AmberGold,
                                 letterSpacing = 0.8.sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
                             )
                             Text(
                                 text = "${rank.iconEmoji} ${rank.title} · $totalPts pts · ❄️ $streakFreezes",
@@ -367,6 +434,8 @@ fun HomeScreen(
                             style = MaterialTheme.typography.labelSmall,
                             color = AmberGold,
                             fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
                         )
                     }
@@ -389,8 +458,11 @@ fun HomeScreen(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(24.dp),
                 ) {
-                    // Left Column: Daily Hero Card
-                    Box(modifier = Modifier.weight(1f)) {
+                    // Left Column: Daily Hero Card + Expeditions & Challenges
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(16.dp),
+                    ) {
                         DailyHeroCard(
                             issue = issue,
                             selectedMode = selectedMode,
@@ -404,6 +476,17 @@ fun HomeScreen(
                             onPlayDaily = onPlayDaily,
                             onViewDailySummary = onViewDailySummary,
                             onOpenLeaderboard = onOpenLeaderboard,
+                        )
+
+                        ExpeditionsAndModesSection(
+                            survivalBestCards = survivalBestCards,
+                            survivalBestScore = survivalBestScore,
+                            weeklyTourneyNumber = weeklyTourneyNumber,
+                            weeklyBestScore = weeklyBestScore,
+                            onPlaySurvival = onPlaySurvival,
+                            onPlayWeeklyTournament = onPlayWeeklyTournament,
+                            onOpenWeeklyLeaderboard = onOpenWeeklyLeaderboard,
+                            onPlayJourney = onPlayJourney,
                         )
                     }
 
@@ -431,7 +514,10 @@ fun HomeScreen(
                         SocialMultiplayerHub(
                             albumCount = albumCount,
                             totalCardsInCatalog = totalCardsInCatalog,
+                            customPostcardsCount = customPostcardsCount,
                             onPlayPassAndPlay = onPlayPassAndPlay,
+                            onStartFriendDuel = onStartFriendDuel,
+                            onOpenCustomCreator = onOpenCustomCreator,
                             onOpenChallengeDialog = { showChallengeDialog = true },
                             onPlayOnlineRoom = onPlayOnlineRoom,
                             onJoinOnlineRoom = onJoinOnlineRoom,
@@ -457,7 +543,20 @@ fun HomeScreen(
                     onOpenLeaderboard = onOpenLeaderboard,
                 )
 
-                Spacer(modifier = Modifier.height(16.dp))
+                Spacer(modifier = Modifier.height(14.dp))
+
+                ExpeditionsAndModesSection(
+                    survivalBestCards = survivalBestCards,
+                    survivalBestScore = survivalBestScore,
+                    weeklyTourneyNumber = weeklyTourneyNumber,
+                    weeklyBestScore = weeklyBestScore,
+                    onPlaySurvival = onPlaySurvival,
+                    onPlayWeeklyTournament = onPlayWeeklyTournament,
+                    onOpenWeeklyLeaderboard = onOpenWeeklyLeaderboard,
+                    onPlayJourney = onPlayJourney,
+                )
+
+                Spacer(modifier = Modifier.height(14.dp))
 
                 PracticeRegionSection(
                     regions = regions,
@@ -484,7 +583,10 @@ fun HomeScreen(
                 SocialMultiplayerHub(
                     albumCount = albumCount,
                     totalCardsInCatalog = totalCardsInCatalog,
+                    customPostcardsCount = customPostcardsCount,
                     onPlayPassAndPlay = onPlayPassAndPlay,
+                    onStartFriendDuel = onStartFriendDuel,
+                    onOpenCustomCreator = onOpenCustomCreator,
                     onOpenChallengeDialog = { showChallengeDialog = true },
                     onPlayOnlineRoom = onPlayOnlineRoom,
                     onJoinOnlineRoom = onJoinOnlineRoom,
@@ -942,18 +1044,19 @@ private fun PracticeRegionSection(
 
             Spacer(modifier = Modifier.height(10.dp))
 
-            Row(
+            LazyRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
             ) {
-                regions.forEach { reg ->
+                items(regions, key = { it }) { reg ->
                     val selected = selectedRegion == reg
                     Surface(
                         modifier = Modifier
-                            .weight(1f)
                             .minimumInteractiveComponentSize()
                             .clip(RoundedCornerShape(999.dp))
-                            .clickable { onSelectRegion(reg) },
+                            .clickable { onSelectRegion(reg) }
+                            .testTag("region_chip_${reg.lowercase().replace(" ", "_")}"),
+                        shape = RoundedCornerShape(999.dp),
                         color = if (selected) StampTerracotta else colors.background,
                         border = BorderStroke(1.dp, if (selected) StampTerracotta else colors.outline),
                     ) {
@@ -961,11 +1064,9 @@ private fun PracticeRegionSection(
                             text = reg,
                             style = MaterialTheme.typography.labelSmall,
                             color = if (selected) OnAccentLight else colors.onSurface,
-                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
-                            textAlign = TextAlign.Center,
+                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
                             maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.padding(vertical = 8.dp, horizontal = 2.dp),
+                            modifier = Modifier.padding(vertical = 9.dp, horizontal = 14.dp),
                         )
                     }
                 }
@@ -986,6 +1087,243 @@ private fun PracticeRegionSection(
                 Icon(Icons.Filled.Explore, contentDescription = null, tint = colors.onSurface, modifier = Modifier.size(18.dp))
                 Spacer(modifier = Modifier.width(8.dp))
                 Text("Start Practice Round", color = colors.onSurface, style = MaterialTheme.typography.labelLarge)
+            }
+        }
+    }
+}
+
+@Composable
+private fun ExpeditionsAndModesSection(
+    survivalBestCards: Int,
+    survivalBestScore: Int,
+    weeklyTourneyNumber: Int,
+    weeklyBestScore: Int,
+    onPlaySurvival: () -> Unit,
+    onPlayWeeklyTournament: () -> Unit,
+    onOpenWeeklyLeaderboard: () -> Unit,
+    onPlayJourney: (JourneyExpedition) -> Unit,
+) {
+    val colors = MaterialTheme.colorScheme
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(18.dp),
+        color = colors.surface,
+        border = BorderStroke(1.dp, colors.outline),
+    ) {
+        Column(modifier = Modifier.padding(vertical = 16.dp)) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = "Expeditions & Challenges",
+                    style = MaterialTheme.typography.titleMedium,
+                    color = colors.onSurface,
+                    fontWeight = FontWeight.Bold,
+                )
+                Text(
+                    text = "New Modes",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = colors.secondary,
+                    fontWeight = FontWeight.SemiBold,
+                )
+            }
+
+            Spacer(modifier = Modifier.height(12.dp))
+
+            // 2-Tile Featured Strip: Endless Survival & Weekly Tournament
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Surface(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(14.dp))
+                        .clickable(onClick = onPlaySurvival)
+                        .testTag("play_survival_button"),
+                    shape = RoundedCornerShape(14.dp),
+                    color = StampTerracotta.copy(alpha = 0.11f),
+                    border = BorderStroke(1.dp, StampTerracotta.copy(alpha = 0.65f)),
+                ) {
+                    Column(modifier = Modifier.padding(12.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(
+                                imageVector = Icons.Filled.LocalGasStation,
+                                contentDescription = null,
+                                tint = StampTerracotta,
+                                modifier = Modifier.size(18.dp),
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = "Survival",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = colors.primary,
+                                maxLines = 1,
+                            )
+                        }
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Text(
+                            text = "15,000 km fuel tank",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = colors.onSurfaceVariant,
+                            maxLines = 1,
+                        )
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Text(
+                            text = if (survivalBestCards > 0) "Best: $survivalBestCards cards · $survivalBestScore" else "Tap to take off",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = colors.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+
+                Surface(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(14.dp))
+                        .clickable(onClick = onPlayWeeklyTournament)
+                        .testTag("play_weekly_button"),
+                    shape = RoundedCornerShape(14.dp),
+                    color = ForestGreen.copy(alpha = 0.11f),
+                    border = BorderStroke(1.dp, ForestGreen.copy(alpha = 0.65f)),
+                ) {
+                    Column(modifier = Modifier.padding(12.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(
+                                imageVector = Icons.Filled.EmojiEvents,
+                                contentDescription = null,
+                                tint = AmberGold,
+                                modifier = Modifier.size(18.dp),
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = "Weekly #$weeklyTourneyNumber",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = colors.secondary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Text(
+                            text = "6-card global seed",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = colors.onSurfaceVariant,
+                            maxLines = 1,
+                        )
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Text(
+                            text = if (weeklyBestScore > 0) "Best: $weeklyBestScore / 6000" else "Global board open",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = colors.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(8.dp))
+
+            OutlinedButton(
+                onClick = onOpenWeeklyLeaderboard,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp)
+                    .height(48.dp)
+                    .testTag("weekly_leaderboard_button"),
+                shape = RoundedCornerShape(12.dp),
+                contentPadding = PaddingValues(horizontal = 10.dp),
+                border = BorderStroke(1.dp, colors.outline),
+            ) {
+                Icon(Icons.Filled.EmojiEvents, contentDescription = null, tint = AmberGold, modifier = Modifier.size(16.dp))
+                Spacer(modifier = Modifier.width(6.dp))
+                Text(
+                    text = "Weekly Tournament Leaderboard",
+                    color = colors.onSurface,
+                    style = MaterialTheme.typography.labelMedium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+
+            Spacer(modifier = Modifier.height(14.dp))
+
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(
+                        imageVector = Icons.Filled.FlightTakeoff,
+                        contentDescription = null,
+                        tint = colors.secondary,
+                        modifier = Modifier.size(16.dp),
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = "Around the World (7 Stamps)",
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.Bold,
+                        color = colors.onSurface,
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(10.dp))
+
+            LazyRow(
+                contentPadding = PaddingValues(horizontal = 16.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                items(JourneyExpedition.entries, key = { it.id }) { expedition ->
+                    Surface(
+                        modifier = Modifier
+                            .width(164.dp)
+                            .clip(RoundedCornerShape(14.dp))
+                            .clickable { onPlayJourney(expedition) }
+                            .testTag("journey_${expedition.id}"),
+                        shape = RoundedCornerShape(14.dp),
+                        color = colors.background,
+                        border = BorderStroke(1.dp, colors.outline),
+                    ) {
+                        Column(modifier = Modifier.padding(12.dp)) {
+                            Text(expedition.emoji, style = MaterialTheme.typography.headlineSmall)
+                            Spacer(modifier = Modifier.height(4.dp))
+                            Text(
+                                text = expedition.title,
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = colors.onSurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Spacer(modifier = Modifier.height(2.dp))
+                            Text(
+                                text = expedition.subtitle,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = colors.onSurfaceVariant,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                }
             }
         }
     }
@@ -1070,7 +1408,10 @@ private fun ThemedDecksSection(
 private fun SocialMultiplayerHub(
     albumCount: Int,
     totalCardsInCatalog: Int,
+    customPostcardsCount: Int,
     onPlayPassAndPlay: () -> Unit,
+    onStartFriendDuel: () -> Unit,
+    onOpenCustomCreator: () -> Unit,
     onOpenChallengeDialog: () -> Unit,
     onPlayOnlineRoom: () -> Unit,
     onJoinOnlineRoom: () -> Unit,
@@ -1085,13 +1426,14 @@ private fun SocialMultiplayerHub(
         border = BorderStroke(1.dp, colors.outline),
     ) {
         Column(modifier = Modifier.padding(16.dp)) {
-            Text("Multiplayer & Arcade Modes", style = MaterialTheme.typography.titleMedium, color = colors.onSurface, fontWeight = FontWeight.Bold)
+            Text("Social, Creator & Arcade", style = MaterialTheme.typography.titleMedium, color = colors.onSurface, fontWeight = FontWeight.Bold)
             Spacer(modifier = Modifier.height(12.dp))
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
+                val compactPad = PaddingValues(horizontal = 8.dp, vertical = 0.dp)
                 OutlinedButton(
                     onClick = onPlayOnlineRoom,
                     modifier = Modifier
@@ -1099,12 +1441,13 @@ private fun SocialMultiplayerHub(
                         .height(48.dp)
                         .testTag("host_online_button"),
                     shape = RoundedCornerShape(12.dp),
+                    contentPadding = compactPad,
                     border = BorderStroke(1.dp, colors.secondary),
                     colors = ButtonDefaults.outlinedButtonColors(containerColor = colors.surface),
                 ) {
                     Icon(Icons.Filled.Wifi, contentDescription = null, tint = colors.secondary, modifier = Modifier.size(16.dp))
                     Spacer(modifier = Modifier.width(4.dp))
-                    Text("Host Room", color = colors.secondary, style = MaterialTheme.typography.labelMedium, maxLines = 1)
+                    Text("Host Room", color = colors.secondary, style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
 
                 OutlinedButton(
@@ -1114,12 +1457,13 @@ private fun SocialMultiplayerHub(
                         .height(48.dp)
                         .testTag("join_online_button"),
                     shape = RoundedCornerShape(12.dp),
+                    contentPadding = compactPad,
                     border = BorderStroke(1.dp, colors.secondary),
                     colors = ButtonDefaults.outlinedButtonColors(containerColor = colors.surface),
                 ) {
                     Icon(Icons.Filled.VpnKey, contentDescription = null, tint = colors.secondary, modifier = Modifier.size(16.dp))
                     Spacer(modifier = Modifier.width(4.dp))
-                    Text("Join PIN", color = colors.secondary, style = MaterialTheme.typography.labelMedium, maxLines = 1)
+                    Text("Join PIN", color = colors.secondary, style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
 
@@ -1129,6 +1473,7 @@ private fun SocialMultiplayerHub(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
+                val compactPad = PaddingValues(horizontal = 8.dp, vertical = 0.dp)
                 OutlinedButton(
                     onClick = onPlayPassAndPlay,
                     modifier = Modifier
@@ -1136,12 +1481,13 @@ private fun SocialMultiplayerHub(
                         .height(48.dp)
                         .testTag("pass_and_play_button"),
                     shape = RoundedCornerShape(12.dp),
+                    contentPadding = compactPad,
                     border = BorderStroke(1.dp, colors.outline),
                     colors = ButtonDefaults.outlinedButtonColors(containerColor = colors.surface),
                 ) {
                     Icon(Icons.Filled.Group, contentDescription = null, tint = colors.onSurface, modifier = Modifier.size(16.dp))
                     Spacer(modifier = Modifier.width(4.dp))
-                    Text("Pass & Play", color = colors.onSurface, style = MaterialTheme.typography.labelMedium, maxLines = 1)
+                    Text("Pass & Play", color = colors.onSurface, style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
 
                 OutlinedButton(
@@ -1151,32 +1497,81 @@ private fun SocialMultiplayerHub(
                         .height(48.dp)
                         .testTag("speed_run_button"),
                     shape = RoundedCornerShape(12.dp),
+                    contentPadding = compactPad,
                     border = BorderStroke(1.dp, colors.outline),
                     colors = ButtonDefaults.outlinedButtonColors(containerColor = colors.surface),
                 ) {
                     Icon(Icons.Filled.Timer, contentDescription = null, tint = colors.primary, modifier = Modifier.size(16.dp))
                     Spacer(modifier = Modifier.width(4.dp))
-                    Text("Speed Run ⚡", color = colors.primary, style = MaterialTheme.typography.labelMedium, maxLines = 1)
+                    Text("Speed Run ⚡", color = colors.primary, style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+            }
+
+            Spacer(modifier = Modifier.height(8.dp))
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                val compactPad = PaddingValues(horizontal = 8.dp, vertical = 0.dp)
+                OutlinedButton(
+                    onClick = onStartFriendDuel,
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(48.dp)
+                        .testTag("friend_duel_button"),
+                    shape = RoundedCornerShape(12.dp),
+                    contentPadding = compactPad,
+                    border = BorderStroke(1.dp, colors.primary.copy(alpha = 0.65f)),
+                    colors = ButtonDefaults.outlinedButtonColors(containerColor = colors.surface),
+                ) {
+                    Icon(Icons.Filled.Share, contentDescription = null, tint = colors.primary, modifier = Modifier.size(16.dp))
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text("Friend Duel", color = colors.primary, style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+
+                OutlinedButton(
+                    onClick = onOpenChallengeDialog,
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(48.dp)
+                        .testTag("enter_seed_button"),
+                    shape = RoundedCornerShape(12.dp),
+                    contentPadding = compactPad,
+                    border = BorderStroke(1.dp, colors.outline),
+                    colors = ButtonDefaults.outlinedButtonColors(containerColor = colors.surface),
+                ) {
+                    Icon(Icons.Filled.VpnKey, contentDescription = null, tint = colors.onSurface, modifier = Modifier.size(16.dp))
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text("Enter Seed", color = colors.onSurface, style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
 
             Spacer(modifier = Modifier.height(8.dp))
 
             OutlinedButton(
-                onClick = onOpenChallengeDialog,
+                onClick = onOpenCustomCreator,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(48.dp),
+                    .height(48.dp)
+                    .testTag("custom_postcard_creator_button"),
                 shape = RoundedCornerShape(12.dp),
-                border = BorderStroke(1.dp, colors.outline),
+                contentPadding = PaddingValues(horizontal = 12.dp),
+                border = BorderStroke(1.dp, colors.secondary.copy(alpha = 0.7f)),
                 colors = ButtonDefaults.outlinedButtonColors(containerColor = colors.surface),
             ) {
-                Icon(Icons.Filled.VpnKey, contentDescription = null, tint = colors.onSurface, modifier = Modifier.size(16.dp))
-                Spacer(modifier = Modifier.width(6.dp))
-                Text("Enter Offline Challenge Seed", color = colors.onSurface, style = MaterialTheme.typography.labelMedium)
+                Icon(Icons.Filled.Create, contentDescription = null, tint = colors.secondary, modifier = Modifier.size(18.dp))
+                Spacer(modifier = Modifier.width(8.dp))
+                Text(
+                    text = if (customPostcardsCount > 0) "Send Your Own Postcard ($customPostcardsCount saved)" else "Send Your Own Postcard",
+                    color = colors.secondary,
+                    style = MaterialTheme.typography.labelLarge,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
             }
 
-            Spacer(modifier = Modifier.height(10.dp))
+            Spacer(modifier = Modifier.height(8.dp))
 
             OutlinedButton(
                 onClick = onOpenAlbum,
@@ -1185,12 +1580,19 @@ private fun SocialMultiplayerHub(
                     .height(48.dp)
                     .testTag("open_album_button"),
                 shape = RoundedCornerShape(12.dp),
+                contentPadding = PaddingValues(horizontal = 12.dp),
                 border = BorderStroke(1.dp, colors.outline),
                 colors = ButtonDefaults.outlinedButtonColors(containerColor = colors.surface),
             ) {
                 Icon(Icons.Filled.CollectionsBookmark, contentDescription = null, tint = colors.onSurface, modifier = Modifier.size(18.dp))
                 Spacer(modifier = Modifier.width(8.dp))
-                Text("Postcard Album ($albumCount / $totalCardsInCatalog)", color = colors.onSurface, style = MaterialTheme.typography.labelLarge)
+                Text(
+                    text = "Postcard Album ($albumCount / $totalCardsInCatalog)",
+                    color = colors.onSurface,
+                    style = MaterialTheme.typography.labelLarge,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
             }
 
             Spacer(modifier = Modifier.height(10.dp))
@@ -1200,6 +1602,7 @@ private fun SocialMultiplayerHub(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
+                val compactPad = PaddingValues(horizontal = 8.dp, vertical = 0.dp)
                 OutlinedButton(
                     onClick = {
                         val rateUri = Uri.parse("https://play.google.com/store/apps/details?id=com.xx.wishyouwere")
@@ -1209,12 +1612,13 @@ private fun SocialMultiplayerHub(
                         .weight(1f)
                         .height(48.dp),
                     shape = RoundedCornerShape(12.dp),
+                    contentPadding = compactPad,
                     border = BorderStroke(1.dp, colors.outline),
                     colors = ButtonDefaults.outlinedButtonColors(containerColor = colors.surface),
                 ) {
                     Icon(Icons.Filled.Star, contentDescription = null, tint = AmberGold, modifier = Modifier.size(16.dp))
                     Spacer(modifier = Modifier.width(4.dp))
-                    Text("Rate App ⭐", color = colors.onSurface, style = MaterialTheme.typography.labelMedium)
+                    Text("Rate App ⭐", color = colors.onSurface, style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
 
                 OutlinedButton(
@@ -1226,12 +1630,13 @@ private fun SocialMultiplayerHub(
                         .weight(1f)
                         .height(48.dp),
                     shape = RoundedCornerShape(12.dp),
+                    contentPadding = compactPad,
                     border = BorderStroke(1.dp, colors.outline),
                     colors = ButtonDefaults.outlinedButtonColors(containerColor = colors.surface),
                 ) {
                     Icon(Icons.Filled.Email, contentDescription = null, tint = colors.secondary, modifier = Modifier.size(16.dp))
                     Spacer(modifier = Modifier.width(4.dp))
-                    Text("Feedback ✉️", color = colors.onSurface, style = MaterialTheme.typography.labelMedium)
+                    Text("Feedback ✉️", color = colors.onSurface, style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
         }

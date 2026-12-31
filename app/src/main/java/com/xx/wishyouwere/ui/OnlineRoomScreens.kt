@@ -179,6 +179,7 @@ fun CreateRoomScreen(
 @Composable
 fun JoinRoomScreen(
     defaultName: String,
+    initialPin: String = "",
     isBusy: Boolean = false,
     errorMsg: String? = null,
     onJoinRoom: (String, String) -> Unit,
@@ -187,7 +188,7 @@ fun JoinRoomScreen(
 ) {
     val colors = MaterialTheme.colorScheme
     var playerName by remember(defaultName) { mutableStateOf(defaultName) }
-    var roomPinInput by remember { mutableStateOf("") }
+    var roomPinInput by remember(initialPin) { mutableStateOf(initialPin.filter { it.isLetterOrDigit() }.take(8)) }
 
     Column(
         modifier = Modifier

@@ -195,4 +195,22 @@ object Scoring {
             )
         }
     }
+
+    fun buildChallengeInviteText(
+        seedCode: String,
+        challengerScore: Int? = null,
+        maxScore: Int = MAX_ISSUE_SCORE,
+    ): String {
+        val code = seedCode.trim().uppercase()
+        val deepLink = DeepLinkRouter.challengeUrl(code)
+        return buildString {
+            appendLine("🌍 I challenge you to a WishYouWere Postcard Duel!")
+            if (challengerScore != null) {
+                appendLine("My score to beat: $challengerScore / $maxScore pts")
+            }
+            appendLine("Challenge Code: $code")
+            appendLine("Open in app: $deepLink")
+            append("Get WishYouWere on Google Play: $PLAY_STORE_URL")
+        }
+    }
 }

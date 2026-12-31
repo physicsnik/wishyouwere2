@@ -100,21 +100,32 @@ fun PassAndPlaySetupScreen(
                     Text("Number of Players", style = MaterialTheme.typography.titleMedium, color = colors.onSurface)
                 }
                 Spacer(modifier = Modifier.height(12.dp))
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    for (count in 2..4) {
-                        OutlinedButton(
-                            onClick = { playerCount = count },
-                            modifier = Modifier.weight(1f),
-                            shape = RoundedCornerShape(12.dp),
-                            border = BorderStroke(1.dp, if (playerCount == count) colors.primary else colors.outline),
-                            colors = ButtonDefaults.outlinedButtonColors(
-                                containerColor = if (playerCount == count) colors.primary.copy(alpha = 0.14f) else colors.surface,
-                            ),
-                        ) {
-                            Text("$count Players", color = if (playerCount == count) colors.primary else colors.onSurface)
+                androidx.compose.foundation.layout.BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+                    val narrow = this.maxWidth < 310.dp
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        for (count in 2..4) {
+                            OutlinedButton(
+                                onClick = { playerCount = count },
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(48.dp),
+                                shape = RoundedCornerShape(12.dp),
+                                contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 4.dp),
+                                border = BorderStroke(1.dp, if (playerCount == count) colors.primary else colors.outline),
+                                colors = ButtonDefaults.outlinedButtonColors(
+                                    containerColor = if (playerCount == count) colors.primary.copy(alpha = 0.14f) else colors.surface,
+                                ),
+                            ) {
+                                Text(
+                                    text = if (narrow) "${count}P" else "$count Players",
+                                    color = if (playerCount == count) colors.primary else colors.onSurface,
+                                    maxLines = 1,
+                                    style = MaterialTheme.typography.labelMedium,
+                                )
+                            }
                         }
                     }
                 }

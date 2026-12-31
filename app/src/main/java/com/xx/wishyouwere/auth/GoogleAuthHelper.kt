@@ -7,6 +7,7 @@ import android.util.Log
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -35,12 +36,15 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.credentials.ClearCredentialStateRequest
 import androidx.credentials.CredentialManager
 import androidx.credentials.CustomCredential
 import androidx.credentials.GetCredentialRequest
 import androidx.credentials.exceptions.GetCredentialCancellationException
+import androidx.credentials.exceptions.GetCredentialException
+import androidx.credentials.exceptions.NoCredentialException
 import com.google.android.libraries.identity.googleid.GetGoogleIdOption
 import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
@@ -62,6 +66,17 @@ tailrec fun Context?.findActivity(): Activity? = when (this) {
     is Activity -> this
     is ContextWrapper -> baseContext.findActivity()
     else -> null
+}
+
+internal fun resolveSignInErrorMessage(error: Throwable): String = when (error) {
+    is NoCredentialException ->
+        "No Google account found on this device. Add a Google account in device Settings and try again."
+    is GetCredentialCancellationException ->
+        "Sign-in was cancelled."
+    is GetCredentialException ->
+        "Google Sign-In could not complete (${error.errorMessage?.toString()?.take(120) ?: error.type})."
+    else ->
+        error.localizedMessage?.takeIf { it.isNotBlank() } ?: "Sign in failed. Please try again."
 }
 
 fun attemptAutoSignIn(
@@ -152,7 +167,7 @@ fun onGoogleSignInClicked(
             throw e
         } catch (e: Exception) {
             Log.e("Auth", "Google Sign-In failed", e)
-            onAuthError(e.localizedMessage ?: "Sign in failed")
+            onAuthError(resolveSignInErrorMessage(e))
         }
     }
 }
@@ -190,6 +205,7 @@ fun GoogleSignInButton(
 
     Button(
         onClick = {
+            if (isLoading) return@Button
             isLoading = true
             onGoogleSignInClicked(
                 context = context,
@@ -213,6 +229,7 @@ fun GoogleSignInButton(
             .height(50.dp)
             .testTag("google_sign_in_button"),
         shape = RoundedCornerShape(12.dp),
+        contentPadding = PaddingValues(horizontal = 12.dp),
         colors = ButtonDefaults.buttonColors(
             containerColor = ForestGreen,
             contentColor = OnAccentLight,
@@ -225,7 +242,7 @@ fun GoogleSignInButton(
                 strokeWidth = 2.dp,
             )
             Spacer(modifier = Modifier.width(8.dp))
-            Text("Signing in...", style = MaterialTheme.typography.labelLarge)
+            Text("Signing in...", style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
         } else {
             Icon(
                 imageVector = Icons.Filled.CloudDone,
@@ -233,7 +250,7 @@ fun GoogleSignInButton(
                 modifier = Modifier.size(18.dp),
             )
             Spacer(modifier = Modifier.width(8.dp))
-            Text(label, style = MaterialTheme.typography.labelLarge)
+            Text(label, style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
 }

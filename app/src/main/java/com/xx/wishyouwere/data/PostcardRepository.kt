@@ -171,6 +171,32 @@ class PostcardRepository(private val context: Context) {
         return (if (filtered.isNotEmpty()) filtered else all).shuffled().take(count)
     }
 
+    fun journeyDeck(mode: PostcardMode, expedition: com.xx.wishyouwere.game.JourneyExpedition): List<PostcardEntry> {
+        val all = allCards(mode)
+        val used = mutableSetOf<String>()
+        val picked = mutableListOf<PostcardEntry>()
+        for (country in expedition.seedCountries) {
+            val match = all.filter { it.country.equals(country, ignoreCase = true) && !used.contains(it.id) }.randomOrNull()
+            if (match != null) {
+                picked.add(match)
+                used.add(match.id)
+            }
+        }
+        if (picked.size < 7) {
+            val extra = all.filterNot { used.contains(it.id) }.shuffled().take(7 - picked.size)
+            picked.addAll(extra)
+        }
+        return picked.take(7)
+    }
+
+    fun weeklyTournamentDeck(mode: PostcardMode, date: LocalDate = LocalDate.now()): List<PostcardEntry> {
+        return com.xx.wishyouwere.game.WeeklyTournament.buildSharedDeck(allCards(mode), date)
+    }
+
+    fun survivalDeck(mode: PostcardMode): List<PostcardEntry> {
+        return allCards(mode).shuffled().take(40)
+    }
+
     fun themedDeck(mode: PostcardMode, pack: ThemedDeckPack, count: Int = 5): List<PostcardEntry> {
         val all = allCards(mode)
         val filtered = if (pack.isExpert) {

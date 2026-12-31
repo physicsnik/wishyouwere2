@@ -1,9 +1,12 @@
 package com.xx.wishyouwere.ui
 
+import android.content.Intent
+import android.net.Uri
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
@@ -19,6 +22,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.filled.VpnKey
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -31,6 +36,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.xx.wishyouwere.data.CardGuessResult
 import com.xx.wishyouwere.data.PostcardEntry
@@ -40,6 +47,7 @@ import com.xx.wishyouwere.game.LatLon
 import com.xx.wishyouwere.game.Scoring
 import com.xx.wishyouwere.ui.components.MapArc
 import com.xx.wishyouwere.ui.components.WorldMapCanvas
+import com.xx.wishyouwere.ui.theme.AmberGold
 import com.xx.wishyouwere.ui.theme.ForestGreen
 import com.xx.wishyouwere.ui.theme.OnAccentLight
 import com.xx.wishyouwere.ui.theme.StampTerracotta
@@ -53,6 +61,12 @@ fun DailySummaryScreen(
     useMiles: Boolean,
     deckTitle: String? = null,
     isExpertMode: Boolean = false,
+    isJourneyMode: Boolean = false,
+    isSurvivalMode: Boolean = false,
+    isNewSurvivalRecord: Boolean = false,
+    challengeSeedCode: String? = null,
+    milestoneBannerText: String? = null,
+    leaderboardLabel: String = "🏆 View Daily Leaderboard",
     onOpenLeaderboard: (() -> Unit)? = null,
     onDone: () -> Unit,
 ) {
@@ -62,16 +76,27 @@ fun DailySummaryScreen(
     val textAccent = if (mode == PostcardMode.CARTOON) colors.primary else colors.secondary
     val totalScore = results.sumOf { it.score }
     val maxPerCard = if (isExpertMode) Scoring.MAX_EXPERT_CARD_SCORE else Scoring.MAX_CARD_SCORE
-    val totalPossible = deck.size.coerceAtLeast(results.size).coerceAtLeast(1) * maxPerCard
+    val totalPossible = if (isSurvivalMode) results.size.coerceAtLeast(1) * maxPerCard else deck.size.coerceAtLeast(results.size).coerceAtLeast(1) * maxPerCard
     val byId = deck.associateBy { it.id }
 
-    val arcs = results.mapNotNull { res ->
-        val card = byId[res.cardId] ?: return@mapNotNull null
-        MapArc(
-            from = LatLon(res.guessLat, res.guessLon),
-            to = LatLon(card.lat, card.lon),
-            color = accent,
-        )
+    // For Journey Mode, plot the sequential expedition flight route between stops!
+    val arcs = if (isJourneyMode && deck.size >= 2) {
+        deck.zipWithNext().map { (a, b) ->
+            MapArc(
+                from = LatLon(a.lat, a.lon),
+                to = LatLon(b.lat, b.lon),
+                color = ForestGreen,
+            )
+        }
+    } else {
+        results.mapNotNull { res ->
+            val card = byId[res.cardId] ?: return@mapNotNull null
+            MapArc(
+                from = LatLon(res.guessLat, res.guessLon),
+                to = LatLon(card.lat, card.lon),
+                color = accent,
+            )
+        }
     }
 
     Column(
@@ -87,6 +112,8 @@ fun DailySummaryScreen(
             color = textAccent.copy(alpha = 0.16f),
         ) {
             val badgeText = when {
+                isSurvivalMode -> "⛽ ENDLESS SURVIVAL · ${mode.shortLabel.uppercase()}"
+                isJourneyMode -> "🗺️ ${deckTitle?.uppercase() ?: "JOURNEY"} · 7 STAMPS"
                 issueNumber != null -> "ISSUE #$issueNumber · ${mode.shortLabel.uppercase()}"
                 !deckTitle.isNullOrBlank() -> "${deckTitle.uppercase()} · ${mode.shortLabel.uppercase()}"
                 else -> "PRACTICE · ${mode.shortLabel.uppercase()}"
@@ -101,15 +128,33 @@ fun DailySummaryScreen(
 
         Spacer(modifier = Modifier.height(10.dp))
         Text(
-            text = "$totalScore / $totalPossible",
+            text = if (isSurvivalMode) "${results.size} Stamps · $totalScore pts" else "$totalScore / $totalPossible",
             style = MaterialTheme.typography.displaySmall,
             color = colors.onBackground,
+            textAlign = TextAlign.Center,
         )
+        if (isSurvivalMode && isNewSurvivalRecord) {
+            Surface(
+                shape = RoundedCornerShape(999.dp),
+                color = AmberGold.copy(alpha = 0.2f),
+                border = BorderStroke(1.dp, AmberGold),
+                modifier = Modifier.padding(top = 6.dp),
+            ) {
+                Text(
+                    text = "🏅 New Personal Survival Best!",
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = AmberGold,
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
+                )
+            }
+        }
+        Spacer(modifier = Modifier.height(4.dp))
         Text(
             text = if (results.isEmpty()) "⏱️ Time Expired" else results.joinToString(" ") { Scoring.ratingEmoji(it.score) },
             style = MaterialTheme.typography.headlineSmall,
         )
-        if (results.size < deck.size) {
+        if (!isSurvivalMode && results.size < deck.size) {
             Spacer(modifier = Modifier.height(4.dp))
             Text(
                 text = "${results.size} of ${deck.size} postcards stamped",
@@ -118,9 +163,70 @@ fun DailySummaryScreen(
             )
         }
 
+        // Gentle one-time Milestone Celebration + In-App Review CTA
+        if (!milestoneBannerText.isNullOrBlank()) {
+            Spacer(modifier = Modifier.height(14.dp))
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(16.dp),
+                color = AmberGold.copy(alpha = 0.14f),
+                border = BorderStroke(1.2.dp, AmberGold),
+            ) {
+                Column(modifier = Modifier.padding(14.dp)) {
+                    Text(
+                        text = "🎉 Milestone Unlocked!",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = colors.onSurface,
+                    )
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text(
+                        text = milestoneBannerText,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = colors.onSurfaceVariant,
+                    )
+                    Spacer(modifier = Modifier.height(10.dp))
+                    OutlinedButton(
+                        onClick = {
+                            val rateUri = Uri.parse(Scoring.PLAY_STORE_URL)
+                            runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, rateUri)) }
+                        },
+                        shape = RoundedCornerShape(10.dp),
+                        border = BorderStroke(1.dp, AmberGold),
+                        colors = ButtonDefaults.outlinedButtonColors(containerColor = colors.surface),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(48.dp),
+                        contentPadding = PaddingValues(horizontal = 10.dp),
+                    ) {
+                        Icon(Icons.Filled.Star, contentDescription = null, tint = AmberGold, modifier = Modifier.size(16.dp))
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = "Enjoying it? Rate on Google Play",
+                            color = colors.onSurface,
+                            style = MaterialTheme.typography.labelMedium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+            }
+        }
+
         Spacer(modifier = Modifier.height(18.dp))
 
-        // Full-world summary arc map
+        // Full-world summary arc / journey route map
+        if (isJourneyMode) {
+            Text(
+                text = "EXPEDITION FLIGHT ROUTE",
+                style = MaterialTheme.typography.labelSmall,
+                color = colors.secondary,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier
+                    .align(Alignment.Start)
+                    .padding(bottom = 6.dp),
+            )
+        }
         Surface(
             modifier = Modifier
                 .fillMaxWidth()
@@ -193,13 +299,13 @@ fun DailySummaryScreen(
                     results = results,
                     useMiles = useMiles,
                     deckTitle = deckTitle,
-                    totalCards = deck.size,
+                    totalCards = if (isSurvivalMode) results.size else deck.size,
                     isExpertMode = isExpertMode,
                 )
                 Scoring.shareToSocialApps(
                     context = context,
                     shareText = text,
-                    title = "Share Result via WhatsApp, WeChat, Messages...",
+                    title = "Share Result via Social Media, Email & More",
                 )
             },
             modifier = Modifier
@@ -216,6 +322,42 @@ fun DailySummaryScreen(
             Text("Share Score", style = MaterialTheme.typography.labelLarge)
         }
 
+        if (!challengeSeedCode.isNullOrBlank()) {
+            Spacer(modifier = Modifier.height(10.dp))
+            OutlinedButton(
+                onClick = {
+                    val inviteText = Scoring.buildChallengeInviteText(
+                        seedCode = challengeSeedCode,
+                        challengerScore = totalScore,
+                        maxScore = totalPossible,
+                    )
+                    Scoring.shareToSocialApps(
+                        context = context,
+                        shareText = inviteText,
+                        title = "Challenge a Friend (Deep Link + Code)",
+                        subject = "WishYouWere Duel: Beat my $totalScore pts!",
+                    )
+                },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(48.dp),
+                shape = RoundedCornerShape(12.dp),
+                contentPadding = PaddingValues(horizontal = 10.dp),
+                border = BorderStroke(1.dp, colors.primary),
+                colors = ButtonDefaults.outlinedButtonColors(containerColor = colors.surface),
+            ) {
+                Icon(Icons.Filled.VpnKey, contentDescription = null, tint = colors.primary, modifier = Modifier.size(18.dp))
+                Spacer(modifier = Modifier.width(8.dp))
+                Text(
+                    text = "Challenge a Friend ($challengeSeedCode)",
+                    color = colors.primary,
+                    style = MaterialTheme.typography.labelLarge,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+
         if (onOpenLeaderboard != null) {
             Spacer(modifier = Modifier.height(10.dp))
             OutlinedButton(
@@ -227,7 +369,7 @@ fun DailySummaryScreen(
                 border = BorderStroke(1.dp, colors.secondary),
                 colors = ButtonDefaults.outlinedButtonColors(containerColor = colors.surface),
             ) {
-                Text("🏆 View Daily Leaderboard", color = colors.secondary, style = MaterialTheme.typography.labelLarge)
+                Text(leaderboardLabel, color = colors.secondary, style = MaterialTheme.typography.labelLarge)
             }
         }
 

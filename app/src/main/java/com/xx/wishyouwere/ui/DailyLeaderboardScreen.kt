@@ -37,6 +37,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.xx.wishyouwere.data.DailyLeaderboardRepository
 import com.xx.wishyouwere.data.LeaderboardEntry
@@ -59,16 +60,27 @@ fun DailyLeaderboardScreen(
     onSelectMode: (PostcardMode) -> Unit,
     onPostMyScore: () -> Unit,
     onBack: () -> Unit,
+    customBoardKey: String? = null,
+    titleOverride: String? = null,
+    subtitleOverride: String? = null,
+    postButtonLabel: String = "Post Today's Score to Leaderboard",
+    emptyTitle: String = "Be First on Today's Board",
+    emptyBody: String? = null,
 ) {
     val colors = MaterialTheme.colorScheme
     var entries by remember { mutableStateOf<List<LeaderboardEntry>>(emptyList()) }
     var isLoading by remember { mutableStateOf(true) }
     var errorMsg by remember { mutableStateOf<String?>(null) }
 
-    LaunchedEffect(dateIso, selectedMode, currentUid) {
+    LaunchedEffect(dateIso, customBoardKey, selectedMode, currentUid) {
         isLoading = true
         errorMsg = null
-        leaderboardRepo.observeDailyLeaderboard(dateIso, selectedMode).collect { res ->
+        val flow = if (customBoardKey != null) {
+            leaderboardRepo.observeBoardLeaderboard(customBoardKey, selectedMode)
+        } else {
+            leaderboardRepo.observeDailyLeaderboard(dateIso, selectedMode)
+        }
+        flow.collect { res ->
             isLoading = false
             res.onSuccess { list ->
                 entries = list
@@ -87,26 +99,32 @@ fun DailyLeaderboardScreen(
             .background(colors.background)
             .padding(16.dp),
     ) {
-        Row(
+        Column(
             modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
                 IconButton(onClick = onBack) {
                     Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = colors.onBackground)
                 }
-                Column {
+                Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = "Daily Leaderboard",
+                        text = titleOverride ?: "Daily Leaderboard",
                         style = MaterialTheme.typography.titleLarge,
                         fontWeight = FontWeight.Bold,
                         color = colors.onBackground,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
                     Text(
-                        text = "Issue #$issueNumber · $dateIso",
+                        text = subtitleOverride ?: "Issue #$issueNumber · $dateIso",
                         style = MaterialTheme.typography.bodySmall,
                         color = colors.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
                 }
             }
@@ -131,7 +149,7 @@ fun DailyLeaderboardScreen(
             ) {
                 Icon(Icons.Filled.EmojiEvents, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(modifier = Modifier.width(8.dp))
-                Text("Post Today's Score to Leaderboard", style = MaterialTheme.typography.labelLarge)
+                Text(postButtonLabel, style = MaterialTheme.typography.labelLarge)
             }
         }
 
@@ -176,13 +194,13 @@ fun DailyLeaderboardScreen(
                         ) {
                             Icon(Icons.Filled.EmojiEvents, contentDescription = null, tint = AmberGold, modifier = Modifier.size(44.dp))
                             Text(
-                                text = "Be First on Today's Board",
+                                text = emptyTitle,
                                 style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.Bold,
                                 color = colors.onSurface,
                             )
                             Text(
-                                text = "Complete Issue #$issueNumber in ${selectedMode.shortLabel} mode to claim the #1 spot on today's global board.",
+                                text = emptyBody ?: "Complete Issue #$issueNumber in ${selectedMode.shortLabel} mode to claim the #1 spot on today's global board.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = colors.onSurfaceVariant,
                                 textAlign = TextAlign.Center,
@@ -224,25 +242,31 @@ fun DailyLeaderboardScreen(
                                         style = MaterialTheme.typography.titleLarge,
                                         modifier = Modifier.width(38.dp),
                                     )
-                                    Column {
+                                    Column(modifier = Modifier.weight(1f)) {
                                         Text(
                                             text = if (isMe) "${entry.displayName} (You)" else entry.displayName,
                                             style = MaterialTheme.typography.titleMedium,
                                             fontWeight = FontWeight.Bold,
                                             color = colors.onSurface,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
                                         )
                                         Text(
                                             text = "Avg error: ${Scoring.formatDistance(entry.avgDistanceKm, useMiles)}",
                                             style = MaterialTheme.typography.bodySmall,
                                             color = colors.onSurfaceVariant,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
                                         )
                                     }
                                 }
+                                Spacer(modifier = Modifier.width(8.dp))
                                 Text(
                                     text = "${entry.totalScore} pts",
                                     style = MaterialTheme.typography.titleMedium,
                                     fontWeight = FontWeight.ExtraBold,
                                     color = if (idx == 0) AmberGold else colors.secondary,
+                                    maxLines = 1,
                                 )
                             }
                         }

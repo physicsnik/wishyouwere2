@@ -5,6 +5,7 @@ import android.graphics.BitmapFactory
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -16,6 +17,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.GridOn
 import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material3.Icon
@@ -32,6 +34,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
@@ -51,10 +54,13 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import com.xx.wishyouwere.game.GeoMath
 import com.xx.wishyouwere.game.LatLon
+import com.xx.wishyouwere.ui.theme.AmberGold
 import com.xx.wishyouwere.ui.theme.ForestGreen
 import com.xx.wishyouwere.ui.theme.StampTerracotta
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlin.math.abs
+import kotlin.math.cos
 import kotlin.math.max
 import kotlin.math.roundToInt
 
@@ -74,6 +80,8 @@ fun WorldMapCanvas(
     extraArcs: List<MapArc> = emptyList(),
     ghostPins: List<LatLon> = emptyList(),
     stampedPins: List<Pair<String, LatLon>> = emptyList(),
+    hintRadarCenter: LatLon? = null,
+    hintRadarRadiusKm: Double = 1500.0,
     onDropPin: ((LatLon) -> Unit)? = null,
     onStampedPinTap: ((String) -> Unit)? = null,
 ) {
@@ -95,17 +103,19 @@ fun WorldMapCanvas(
     var scale by remember { mutableFloatStateOf(1f) }
     var initializedFit by remember { mutableStateOf(false) }
     var offset by remember { mutableStateOf(Offset.Zero) }
+    var showGrid by remember { mutableStateOf(false) }
+
+    // Floating pin magnifier state during long-press fine adjustment
+    var loupeLatLon by remember { mutableStateOf<LatLon?>(null) }
 
     fun computeBaseSize(size: IntSize): Pair<Float, Float> {
         val cw = size.width.toFloat().coerceAtLeast(1f)
         val ch = size.height.toFloat().coerceAtLeast(1f)
         return if (interactive && !fitWorldInitially) {
-            // Height-fit so countries are large and easy to tap on portrait phones
             val baseH = ch
             val baseW = ch * GeoMath.MAP_ASPECT_RATIO
             baseW to baseH
         } else {
-            // Width-fit so the entire world + all great-circle arcs stay cleanly visible
             val baseW = cw
             val baseH = cw / GeoMath.MAP_ASPECT_RATIO
             baseW to baseH
@@ -128,6 +138,18 @@ fun WorldMapCanvas(
         if (fitWorldInitially) return 1f
         val (baseW, _) = computeBaseSize(size)
         return (size.width.toFloat() / baseW).coerceIn(0.25f, 1f)
+    }
+
+    fun screenToLatLon(pt: Offset, size: IntSize, curScale: Float, curOffset: Offset): LatLon? {
+        if (size.width == 0 || size.height == 0) return null
+        val (baseW, baseH) = computeBaseSize(size)
+        val drawW = baseW * curScale
+        val drawH = baseH * curScale
+        val left = (size.width - drawW) / 2f + curOffset.x
+        val top = (size.height - drawH) / 2f + curOffset.y
+        val nx = (pt.x - left) / drawW
+        val ny = (pt.y - top) / drawH
+        return if (nx in 0f..1f && ny in 0f..1f) GeoMath.normalizedToLatLon(nx, ny) else null
     }
 
     val latestSize by rememberUpdatedState(containerSize)
@@ -206,14 +228,44 @@ fun WorldMapCanvas(
                                 }
 
                                 val cb = latestOnDropPin ?: return@detectTapGestures
-                                val nx = (tap.x - left) / drawW
-                                val ny = (tap.y - top) / drawH
-                                if (nx in 0f..1f && ny in 0f..1f) {
+                                val ll = screenToLatLon(tap, size, latestScale, latestOffset)
+                                if (ll != null) {
                                     haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                                     com.xx.wishyouwere.game.AudioEffects.playPinDropSfx()
-                                    cb(GeoMath.normalizedToLatLon(nx, ny))
+                                    cb(ll)
                                 }
                             }
+                        }
+                        .pointerInput(Unit) {
+                            detectDragGesturesAfterLongPress(
+                                onDragStart = { startOffset ->
+                                    val cb = latestOnDropPin ?: return@detectDragGesturesAfterLongPress
+                                    val ll = screenToLatLon(startOffset, latestSize, latestScale, latestOffset)
+                                    if (ll != null) {
+                                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                        loupeLatLon = ll
+                                        cb(ll)
+                                    }
+                                },
+                                onDrag = { change, _ ->
+                                    val cb = latestOnDropPin ?: return@detectDragGesturesAfterLongPress
+                                    change.consume()
+                                    val ll = screenToLatLon(change.position, latestSize, latestScale, latestOffset)
+                                    if (ll != null) {
+                                        loupeLatLon = ll
+                                        cb(ll)
+                                    }
+                                },
+                                onDragEnd = {
+                                    if (loupeLatLon != null) {
+                                        com.xx.wishyouwere.game.AudioEffects.playPinDropSfx()
+                                    }
+                                    loupeLatLon = null
+                                },
+                                onDragCancel = {
+                                    loupeLatLon = null
+                                },
+                            )
                         }
                 } else {
                     Modifier
@@ -240,6 +292,59 @@ fun WorldMapCanvas(
             fun toScreen(ll: LatLon): Offset {
                 val (nx, ny) = GeoMath.latLonToNormalized(ll.lat, ll.lon)
                 return Offset(left + nx * drawW, top + ny * drawH)
+            }
+
+            // Optional cartographer latitude/longitude graticule grid
+            if (showGrid) {
+                val gridColor = Color(0x55231E1A)
+                val majorColor = Color(0x88B94B38)
+                for (lon in -150..180 step 30) {
+                    val (nx, _) = GeoMath.latLonToNormalized(0.0, lon.toDouble())
+                    val x = left + nx * drawW
+                    drawLine(
+                        color = if (lon == 0) majorColor else gridColor,
+                        start = Offset(x, top),
+                        end = Offset(x, top + drawH),
+                        strokeWidth = if (lon == 0) 2.2f else 1.2f,
+                    )
+                }
+                for (lat in -60..60 step 30) {
+                    val (_, ny) = GeoMath.latLonToNormalized(lat.toDouble(), 0.0)
+                    val y = top + ny * drawH
+                    drawLine(
+                        color = if (lat == 0) majorColor else gridColor,
+                        start = Offset(left, y),
+                        end = Offset(left + drawW, y),
+                        strokeWidth = if (lat == 0) 2.2f else 1.2f,
+                    )
+                }
+            }
+
+            // Optional Airmail Hint 1,500 km radar circle
+            if (hintRadarCenter != null) {
+                val centerPt = toScreen(hintRadarCenter)
+                val degLat = hintRadarRadiusKm / 111.0
+                val degLon = (hintRadarRadiusKm / (111.0 * max(0.25, abs(cos(Math.toRadians(hintRadarCenter.lat)))))).coerceAtMost(45.0)
+                val edgeLat = toScreen(LatLon((hintRadarCenter.lat + degLat).coerceIn(-82.0, 82.0), hintRadarCenter.lon))
+                val edgeLon = toScreen(LatLon(hintRadarCenter.lat, (hintRadarCenter.lon + degLon).coerceIn(-180.0, 180.0)))
+                val rx = abs(edgeLon.x - centerPt.x).coerceAtLeast(18f)
+                val ry = abs(edgeLat.y - centerPt.y).coerceAtLeast(18f)
+                val radarOvalTopLeft = Offset(centerPt.x - rx, centerPt.y - ry)
+                val radarSize = androidx.compose.ui.geometry.Size(rx * 2f, ry * 2f)
+                drawOval(
+                    color = AmberGold.copy(alpha = 0.22f),
+                    topLeft = radarOvalTopLeft,
+                    size = radarSize,
+                )
+                drawOval(
+                    color = AmberGold,
+                    topLeft = radarOvalTopLeft,
+                    size = radarSize,
+                    style = Stroke(
+                        width = 3.5f,
+                        pathEffect = PathEffect.dashPathEffect(floatArrayOf(10f, 8f), 0f),
+                    ),
+                )
             }
 
             val dash = PathEffect.dashPathEffect(floatArrayOf(12f, 9f), 0f)
@@ -286,6 +391,45 @@ fun WorldMapCanvas(
             }
         }
 
+        // Floating Pin Magnifier Loupe (active on long-press drag)
+        val focus = loupeLatLon
+        if (focus != null && imgBmp != null) {
+            Surface(
+                modifier = Modifier
+                    .align(Alignment.TopStart)
+                    .padding(10.dp)
+                    .size(96.dp),
+                shape = androidx.compose.foundation.shape.CircleShape,
+                color = Color(0xFFB3CDD5),
+                border = BorderStroke(2.5.dp, StampTerracotta),
+                shadowElevation = 8.dp,
+            ) {
+                Canvas(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .clip(androidx.compose.foundation.shape.CircleShape),
+                ) {
+                    val (nx, ny) = GeoMath.latLonToNormalized(focus.lat, focus.lon)
+                    val srcW = (imgBmp.width * 0.08f).roundToInt().coerceAtLeast(16)
+                    val srcH = (imgBmp.height * 0.08f * (size.height / size.width)).roundToInt().coerceAtLeast(16)
+                    val sx = ((nx * imgBmp.width) - srcW / 2f).roundToInt().coerceIn(0, (imgBmp.width - srcW).coerceAtLeast(0))
+                    val sy = ((ny * imgBmp.height) - srcH / 2f).roundToInt().coerceIn(0, (imgBmp.height - srcH).coerceAtLeast(0))
+                    drawImage(
+                        image = imgBmp,
+                        srcOffset = IntOffset(sx, sy),
+                        srcSize = IntSize(srcW, srcH),
+                        dstOffset = IntOffset.Zero,
+                        dstSize = IntSize(size.width.roundToInt(), size.height.roundToInt()),
+                    )
+                    val c = Offset(size.width / 2f, size.height / 2f)
+                    drawLine(StampTerracotta, Offset(c.x - 14f, c.y), Offset(c.x + 14f, c.y), strokeWidth = 2.5f)
+                    drawLine(StampTerracotta, Offset(c.x, c.y - 14f), Offset(c.x, c.y + 14f), strokeWidth = 2.5f)
+                    drawCircle(Color(0xFFFBF6EC), radius = 4f, center = c)
+                    drawCircle(StampTerracotta, radius = 2.5f, center = c)
+                }
+            }
+        }
+
         if (interactive) {
             val colors = MaterialTheme.colorScheme
             Surface(
@@ -318,6 +462,16 @@ fun WorldMapCanvas(
                         },
                     ) {
                         Icon(Icons.Filled.Remove, contentDescription = "Zoom out", tint = colors.onSurface, modifier = Modifier.size(18.dp))
+                    }
+                    IconButton(
+                        onClick = { showGrid = !showGrid },
+                    ) {
+                        Icon(
+                            Icons.Filled.GridOn,
+                            contentDescription = "Toggle latitude and longitude grid",
+                            tint = if (showGrid) colors.primary else colors.onSurface,
+                            modifier = Modifier.size(18.dp),
+                        )
                     }
                     IconButton(
                         onClick = {

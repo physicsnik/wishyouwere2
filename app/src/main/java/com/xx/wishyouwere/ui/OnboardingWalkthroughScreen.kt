@@ -14,8 +14,10 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material3.Button
@@ -36,6 +38,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.xx.wishyouwere.ui.theme.AmberGold
 import com.xx.wishyouwere.ui.theme.ForestGreen
@@ -116,12 +119,15 @@ fun OnboardingWalkthroughScreen(
                 Surface(
                     shape = RoundedCornerShape(999.dp),
                     color = page.badgeColor,
+                    modifier = Modifier.weight(1f, fill = false),
                 ) {
                     Text(
                         text = page.badgeText,
                         style = MaterialTheme.typography.labelSmall,
                         color = Color.White,
                         fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
                     )
                 }
@@ -132,12 +138,20 @@ fun OnboardingWalkthroughScreen(
                             text = "Skip",
                             style = MaterialTheme.typography.labelLarge,
                             color = colors.onSurfaceVariant,
+                            maxLines = 1,
                         )
                     }
                 }
             }
 
             // Main Walkthrough Content Card
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState()),
+                contentAlignment = Alignment.Center,
+            ) {
             AnimatedContent(
                 targetState = safePage,
                 label = "walkthrough_card",
@@ -205,6 +219,7 @@ fun OnboardingWalkthroughScreen(
                         )
                     }
                 }
+            }
             }
 
             // Bottom Action & Page Indicators
