@@ -1,0 +1,1445 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>WishYouWere — Vintage Postcard Geography Atlas</title>
+  <meta
+    name="description"
+    content="Pin 350 illustrated vintage travel postcards and live Wikimedia Commons landmark photos on a Natural Earth world atlas. Daily issues, seasonal passport seals, survival mode, and live multiplayer PIN rooms."
+  />
+  <meta property="og:title" content="WishYouWere: Postcard Atlas" />
+  <meta
+    property="og:description"
+    content="Pin 350 mystery postcards on a vintage world atlas. Daily geography dispatches, seasonal seals, and live online rooms."
+  />
+  <meta property="og:type" content="website" />
+  <style>
+    :root {
+      --bg: #F6EFE2;
+      --bg-deep: #EFE4D1;
+      --card: #FBF6EC;
+      --card-elevated: #FFFDF8;
+      --border: #D9CBB2;
+      --ink: #231E1A;
+      --muted: #6B6054;
+      --terracotta: #B94B38;
+      --terracotta-dark: #973B2B;
+      --forest: #2D5A52;
+      --forest-dark: #20423C;
+      --amber: #C58A2B;
+      --ocean: #4F7A8A;
+      --ocean-deep: #395D6B;
+      --shadow-sm: 0 4px 14px rgba(35, 30, 26, 0.06);
+      --shadow-md: 0 12px 32px rgba(35, 30, 26, 0.10);
+      --shadow-lg: 0 20px 50px rgba(35, 30, 26, 0.14);
+      --radius-lg: 20px;
+      --radius-md: 14px;
+      --radius-pill: 999px;
+      --serif: Georgia, "Iowan Old Style", "Palatino Linotype", Palatino, serif;
+      --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    html {
+      scroll-behavior: smooth;
+    }
+
+    body {
+      margin: 0;
+      background-color: var(--bg);
+      background-image:
+        radial-gradient(circle at 12% 8%, rgba(185, 75, 56, 0.06) 0%, transparent 40%),
+        radial-gradient(circle at 88% 14%, rgba(45, 90, 82, 0.07) 0%, transparent 42%),
+        radial-gradient(circle at 50% 95%, rgba(197, 138, 43, 0.06) 0%, transparent 45%);
+      color: var(--ink);
+      font-family: var(--sans);
+      line-height: 1.6;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    a {
+      color: inherit;
+    }
+
+    /* Vintage airmail top accent stripe */
+    .airmail-bar {
+      height: 6px;
+      width: 100%;
+      background: repeating-linear-gradient(
+        -45deg,
+        var(--terracotta) 0px,
+        var(--terracotta) 14px,
+        var(--card-elevated) 14px,
+        var(--card-elevated) 22px,
+        var(--forest) 22px,
+        var(--forest) 36px,
+        var(--card-elevated) 36px,
+        var(--card-elevated) 44px
+      );
+    }
+
+    /* Navigation */
+    header {
+      position: sticky;
+      top: 0;
+      z-index: 40;
+      background: rgba(246, 239, 226, 0.92);
+      backdrop-filter: blur(12px);
+      border-bottom: 1px solid var(--border);
+    }
+
+    .nav-inner {
+      max-width: 1120px;
+      margin: 0 auto;
+      padding: 12px 20px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      text-decoration: none;
+    }
+
+    .brand-mark {
+      width: 40px;
+      height: 40px;
+      border-radius: 12px;
+      background: var(--terracotta);
+      display: grid;
+      place-items: center;
+      box-shadow: 0 4px 10px rgba(185, 75, 56, 0.28);
+      flex-shrink: 0;
+    }
+
+    .brand-text {
+      display: flex;
+      flex-direction: column;
+      line-height: 1.1;
+    }
+
+    .brand-title {
+      font-family: var(--serif);
+      font-size: 19px;
+      font-weight: 700;
+      letter-spacing: 0.01em;
+      color: var(--ink);
+    }
+
+    .brand-sub {
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      color: var(--terracotta);
+    }
+
+    nav {
+      display: flex;
+      align-items: center;
+      gap: 22px;
+    }
+
+    nav a {
+      text-decoration: none;
+      font-size: 14px;
+      font-weight: 600;
+      color: var(--muted);
+      transition: color 0.18s ease;
+    }
+
+    nav a:hover {
+      color: var(--terracotta);
+    }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      padding: 12px 20px;
+      border-radius: var(--radius-md);
+      font-size: 14px;
+      font-weight: 700;
+      text-decoration: none;
+      border: 1.5px solid transparent;
+      cursor: pointer;
+      transition: transform 0.15s ease, box-shadow 0.15s ease, background-color 0.15s ease;
+    }
+
+    .btn:active {
+      transform: translateY(1px);
+    }
+
+    .btn-primary {
+      background: var(--terracotta);
+      color: #FFFBF4;
+      box-shadow: 0 6px 18px rgba(185, 75, 56, 0.26);
+    }
+
+    .btn-primary:hover {
+      background: var(--terracotta-dark);
+      box-shadow: 0 8px 22px rgba(185, 75, 56, 0.34);
+    }
+
+    .btn-secondary {
+      background: var(--card-elevated);
+      color: var(--ink);
+      border-color: var(--border);
+    }
+
+    .btn-secondary:hover {
+      border-color: var(--terracotta);
+      color: var(--terracotta);
+    }
+
+    .btn-forest {
+      background: var(--forest);
+      color: #FFFBF4;
+      box-shadow: 0 6px 18px rgba(45, 90, 82, 0.22);
+    }
+
+    .btn-forest:hover {
+      background: var(--forest-dark);
+    }
+
+    .btn-sm {
+      padding: 9px 15px;
+      font-size: 13px;
+      border-radius: 11px;
+    }
+
+    /* Main container */
+    .container {
+      max-width: 1120px;
+      margin: 0 auto;
+      padding: 0 20px;
+    }
+
+    /* Hero */
+    .hero {
+      padding: 56px 0 44px;
+    }
+
+    .hero-grid {
+      display: grid;
+      grid-template-columns: 1.1fr 0.9fr;
+      gap: 40px;
+      align-items: center;
+    }
+
+    .eyebrow {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 6px 14px;
+      border-radius: var(--radius-pill);
+      background: rgba(185, 75, 56, 0.11);
+      border: 1px solid rgba(185, 75, 56, 0.24);
+      color: var(--terracotta);
+      font-size: 12px;
+      font-weight: 800;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      margin-bottom: 18px;
+    }
+
+    h1 {
+      font-family: var(--serif);
+      font-size: clamp(34px, 5vw, 54px);
+      line-height: 1.08;
+      margin: 0 0 18px;
+      letter-spacing: -0.015em;
+      color: var(--ink);
+    }
+
+    h1 span {
+      color: var(--terracotta);
+    }
+
+    .hero-lead {
+      font-size: 17px;
+      color: var(--muted);
+      margin: 0 0 26px;
+      max-width: 540px;
+    }
+
+    .hero-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+      margin-bottom: 28px;
+    }
+
+    .stat-strip {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 10px;
+      padding-top: 22px;
+      border-top: 1px dashed var(--border);
+    }
+
+    .stat-item {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 10px 12px;
+    }
+
+    .stat-val {
+      font-family: var(--serif);
+      font-size: 20px;
+      font-weight: 700;
+      color: var(--ink);
+      line-height: 1.15;
+    }
+
+    .stat-label {
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+      color: var(--muted);
+      margin-top: 2px;
+    }
+
+    /* Interactive Flippable Postcard Preview */
+    .postcard-stage {
+      perspective: 1200px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 14px;
+    }
+
+    .postcard-flip-wrap {
+      width: 100%;
+      max-width: 390px;
+      aspect-ratio: 4 / 5;
+      position: relative;
+      transform-style: preserve-3d;
+      transition: transform 0.65s cubic-bezier(0.22, 1, 0.36, 1);
+      cursor: pointer;
+    }
+
+    .postcard-flip-wrap.flipped {
+      transform: rotateY(180deg);
+    }
+
+    .postcard-face {
+      position: absolute;
+      inset: 0;
+      backface-visibility: hidden;
+      -webkit-backface-visibility: hidden;
+      border-radius: 22px;
+      background: var(--card-elevated);
+      border: 2px solid var(--border);
+      box-shadow: var(--shadow-lg);
+      padding: 14px;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .postcard-front-art {
+      flex: 1;
+      border-radius: 14px;
+      overflow: hidden;
+      position: relative;
+      background: linear-gradient(180deg, #E28E62 0%, #F1C489 38%, #4F7A8A 68%, #264857 100%);
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+    }
+
+    .postcard-badge-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 12px;
+      z-index: 2;
+    }
+
+    .mini-chip {
+      background: rgba(35, 30, 26, 0.72);
+      color: #FFFBF4;
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.05em;
+      padding: 5px 10px;
+      border-radius: var(--radius-pill);
+      backdrop-filter: blur(6px);
+    }
+
+    .postcard-front-footer {
+      padding: 12px 4px 2px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .clue-pills {
+      display: flex;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+
+    .clue-pill {
+      font-size: 11px;
+      font-weight: 700;
+      color: var(--forest);
+      background: rgba(45, 90, 82, 0.11);
+      border: 1px solid rgba(45, 90, 82, 0.22);
+      padding: 4px 9px;
+      border-radius: var(--radius-pill);
+    }
+
+    .postcard-back {
+      transform: rotateY(180deg);
+      justify-content: space-between;
+      background:
+        radial-gradient(circle at 86% 14%, rgba(45, 90, 82, 0.08) 0%, transparent 40%),
+        var(--card-elevated);
+      padding: 20px;
+    }
+
+    .postmark-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 12px;
+      padding-bottom: 14px;
+      border-bottom: 1px dashed var(--border);
+    }
+
+    .stamp-ring {
+      width: 72px;
+      height: 72px;
+      border-radius: 50%;
+      border: 2.5px dashed var(--forest);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      color: var(--forest);
+      font-size: 10px;
+      font-weight: 800;
+      letter-spacing: 0.08em;
+      transform: rotate(-10deg);
+      flex-shrink: 0;
+    }
+
+    .score-banner {
+      background: rgba(45, 90, 82, 0.10);
+      border: 1px solid rgba(45, 90, 82, 0.24);
+      border-radius: 14px;
+      padding: 12px 14px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    .trivia-box {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 12px 14px;
+    }
+
+    .flip-hint {
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--muted);
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-pill);
+      padding: 6px 14px;
+      cursor: pointer;
+    }
+
+    .flip-hint:hover {
+      border-color: var(--terracotta);
+      color: var(--terracotta);
+    }
+
+    /* Section framing */
+    section {
+      padding: 56px 0;
+    }
+
+    .section-head {
+      max-width: 680px;
+      margin-bottom: 32px;
+    }
+
+    .section-kicker {
+      font-size: 12px;
+      font-weight: 800;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      color: var(--forest);
+      margin-bottom: 8px;
+    }
+
+    h2 {
+      font-family: var(--serif);
+      font-size: clamp(26px, 3.6vw, 38px);
+      line-height: 1.15;
+      margin: 0 0 12px;
+      color: var(--ink);
+    }
+
+    .section-desc {
+      margin: 0;
+      color: var(--muted);
+      font-size: 16px;
+    }
+
+    /* Two Worlds cards */
+    .two-col {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 20px;
+    }
+
+    .world-card {
+      background: var(--card-elevated);
+      border: 1.5px solid var(--border);
+      border-radius: var(--radius-lg);
+      padding: 28px;
+      box-shadow: var(--shadow-sm);
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .world-card.accent-terracotta {
+      border-top: 5px solid var(--terracotta);
+    }
+
+    .world-card.accent-forest {
+      border-top: 5px solid var(--forest);
+    }
+
+    .pill-tag {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      width: fit-content;
+      padding: 4px 11px;
+      border-radius: var(--radius-pill);
+      font-size: 11px;
+      font-weight: 800;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+    }
+
+    .pill-terracotta {
+      background: rgba(185, 75, 56, 0.12);
+      color: var(--terracotta);
+    }
+
+    .pill-forest {
+      background: rgba(45, 90, 82, 0.12);
+      color: var(--forest);
+    }
+
+    .pill-amber {
+      background: rgba(197, 138, 43, 0.14);
+      color: #8F6015;
+    }
+
+    .world-card h3 {
+      font-family: var(--serif);
+      font-size: 24px;
+      margin: 0;
+    }
+
+    .world-card p {
+      margin: 0;
+      color: var(--muted);
+      font-size: 15px;
+    }
+
+    .check-list {
+      list-style: none;
+      padding: 0;
+      margin: 6px 0 0;
+      display: grid;
+      gap: 8px;
+    }
+
+    .check-list li {
+      display: flex;
+      align-items: flex-start;
+      gap: 9px;
+      font-size: 14px;
+      color: var(--ink);
+    }
+
+    .check-dot {
+      color: var(--forest);
+      font-weight: 900;
+      flex-shrink: 0;
+    }
+
+    /* Feature Grid */
+    .feature-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 18px;
+    }
+
+    .feature-card {
+      background: var(--card);
+      border: 1.5px solid var(--border);
+      border-radius: 18px;
+      padding: 22px;
+      box-shadow: var(--shadow-sm);
+      transition: transform 0.18s ease, box-shadow 0.18s ease, border-color 0.18s ease;
+    }
+
+    .feature-card:hover {
+      transform: translateY(-3px);
+      box-shadow: var(--shadow-md);
+      border-color: rgba(185, 75, 56, 0.45);
+    }
+
+    .feature-icon {
+      width: 44px;
+      height: 44px;
+      border-radius: 12px;
+      background: var(--card-elevated);
+      border: 1px solid var(--border);
+      display: grid;
+      place-items: center;
+      font-size: 22px;
+      margin-bottom: 14px;
+    }
+
+    .feature-card h3 {
+      font-family: var(--serif);
+      font-size: 19px;
+      margin: 0 0 8px;
+      color: var(--ink);
+    }
+
+    .feature-card p {
+      margin: 0;
+      font-size: 14px;
+      color: var(--muted);
+    }
+
+    /* Seasonal Collections Strip */
+    .seasonal-band {
+      background: var(--card-elevated);
+      border-top: 1px solid var(--border);
+      border-bottom: 1px solid var(--border);
+    }
+
+    .seasonal-grid {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 16px;
+    }
+
+    .season-card {
+      background: var(--card);
+      border: 1.5px solid var(--border);
+      border-radius: 18px;
+      padding: 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .season-emoji {
+      font-size: 28px;
+      line-height: 1;
+    }
+
+    .season-tag {
+      font-size: 10px;
+      font-weight: 800;
+      letter-spacing: 0.09em;
+      text-transform: uppercase;
+      color: var(--terracotta);
+    }
+
+    .season-card h3 {
+      font-family: var(--serif);
+      font-size: 18px;
+      margin: 0;
+    }
+
+    .season-card p {
+      margin: 0;
+      font-size: 13px;
+      color: var(--muted);
+      flex: 1;
+    }
+
+    .seal-pill {
+      margin-top: 8px;
+      font-size: 11px;
+      font-weight: 700;
+      color: #8F6015;
+      background: rgba(197, 138, 43, 0.14);
+      border: 1px solid rgba(197, 138, 43, 0.30);
+      border-radius: var(--radius-pill);
+      padding: 4px 10px;
+      width: fit-content;
+    }
+
+    /* How it works + Footprint Map preview */
+    .steps-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 18px;
+      margin-bottom: 28px;
+    }
+
+    .step-card {
+      background: var(--card-elevated);
+      border: 1.5px solid var(--border);
+      border-radius: 18px;
+      padding: 22px;
+      position: relative;
+    }
+
+    .step-num {
+      display: inline-grid;
+      place-items: center;
+      width: 30px;
+      height: 30px;
+      border-radius: 50%;
+      background: var(--terracotta);
+      color: #FFFBF4;
+      font-size: 14px;
+      font-weight: 800;
+      margin-bottom: 12px;
+    }
+
+    .step-card h3 {
+      font-family: var(--serif);
+      font-size: 19px;
+      margin: 0 0 6px;
+    }
+
+    .step-card p {
+      margin: 0;
+      font-size: 14px;
+      color: var(--muted);
+    }
+
+    .atlas-showcase {
+      background: var(--card-elevated);
+      border: 1.5px solid var(--border);
+      border-radius: var(--radius-lg);
+      padding: 24px;
+      box-shadow: var(--shadow-md);
+      display: grid;
+      grid-template-columns: 1.25fr 0.75fr;
+      gap: 24px;
+      align-items: center;
+    }
+
+    .atlas-svg-frame {
+      background: var(--ocean);
+      border-radius: 16px;
+      border: 2px solid var(--border);
+      overflow: hidden;
+      padding: 12px;
+    }
+
+    .legend-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-top: 14px;
+    }
+
+    .legend-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      font-size: 12px;
+      font-weight: 700;
+      padding: 5px 11px;
+      border-radius: var(--radius-pill);
+      background: var(--bg);
+      border: 1px solid var(--border);
+    }
+
+    .dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      display: inline-block;
+    }
+
+    /* CTA banner */
+    .cta-box {
+      background: linear-gradient(135deg, #2D5A52 0%, #1F3F3A 100%);
+      color: #FFFBF4;
+      border-radius: 24px;
+      padding: 40px 32px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 24px;
+      box-shadow: var(--shadow-lg);
+    }
+
+    .cta-box h2 {
+      color: #FFFBF4;
+      margin-bottom: 8px;
+    }
+
+    .cta-box p {
+      margin: 0;
+      color: rgba(255, 251, 244, 0.84);
+      max-width: 560px;
+    }
+
+    .cta-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+    }
+
+    /* Footer */
+    footer {
+      border-top: 1px solid var(--border);
+      background: var(--card);
+      padding: 36px 0 44px;
+      margin-top: 24px;
+    }
+
+    .footer-inner {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 18px;
+    }
+
+    .footer-links {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 18px;
+      font-size: 14px;
+      font-weight: 600;
+      color: var(--muted);
+    }
+
+    .footer-links a {
+      text-decoration: none;
+    }
+
+    .footer-links a:hover {
+      color: var(--terracotta);
+    }
+
+    .footer-note {
+      font-size: 13px;
+      color: var(--muted);
+      margin-top: 16px;
+      padding-top: 16px;
+      border-top: 1px dashed var(--border);
+    }
+
+    /* Responsive */
+    @media (max-width: 960px) {
+      .hero-grid,
+      .atlas-showcase {
+        grid-template-columns: 1fr;
+      }
+
+      .feature-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+
+      .seasonal-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+    }
+
+    @media (max-width: 680px) {
+      nav {
+        display: none;
+      }
+
+      .hero {
+        padding: 34px 0 28px;
+      }
+
+      .stat-strip,
+      .two-col,
+      .feature-grid,
+      .seasonal-grid,
+      .steps-grid {
+        grid-template-columns: 1fr;
+      }
+
+      .stat-strip {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+
+      .cta-box {
+        padding: 28px 22px;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="airmail-bar" aria-hidden="true"></div>
+
+  <header>
+    <div class="nav-inner">
+      <a class="brand" href="#top">
+        <span class="brand-mark" aria-hidden="true">
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none">
+            <rect x="2.5" y="5" width="16" height="12" rx="2.2" fill="#FFFBF4" stroke="#231E1A" stroke-width="1.4" transform="rotate(-7 10.5 11)"/>
+            <path d="M5.5 13.8L9.2 9.8L12 12.6L14.2 10.5L16.8 13.5H5.5Z" fill="#2D5A52" transform="rotate(-7 10.5 11)"/>
+            <circle cx="17.5" cy="8.5" r="3.8" fill="#C58A2B" stroke="#231E1A" stroke-width="1.3"/>
+            <circle cx="17.5" cy="8.5" r="1.4" fill="#FFFBF4"/>
+          </svg>
+        </span>
+        <span class="brand-text">
+          <span class="brand-title">WishYouWere</span>
+          <span class="brand-sub">Postcard Atlas</span>
+        </span>
+      </a>
+
+      <nav aria-label="Primary">
+        <a href="#worlds">Two Worlds</a>
+        <a href="#features">Features</a>
+        <a href="#seasons">Seasonal Seals</a>
+        <a href="#atlas">Passport Atlas</a>
+        <a href="./privacy-policy.html">Privacy</a>
+      </nav>
+
+      <a
+        class="btn btn-primary btn-sm"
+        href="https://play.google.com/store/apps/details?id=com.xx.wishyouwere"
+        target="_blank"
+        rel="noopener"
+      >
+        Get on Google Play
+      </a>
+    </div>
+  </header>
+
+  <main id="top">
+    <!-- Hero -->
+    <section class="hero">
+      <div class="container">
+        <div class="hero-grid">
+          <div>
+            <div class="eyebrow">✈️ Android Geography Game · Version 6.0</div>
+            <h1>Pin <span>350 Mystery Postcards</span> on a Vintage World Atlas.</h1>
+            <p class="hero-lead">
+              Study retro travel posters or live Wikimedia Commons landmark photography, drop your pin across six continents, and stamp your Traveler's Passport—solo offline or live with friends.
+            </p>
+
+            <div class="hero-actions">
+              <a
+                class="btn btn-primary"
+                href="https://play.google.com/store/apps/details?id=com.xx.wishyouwere"
+                target="_blank"
+                rel="noopener"
+              >
+                ▶ Download on Google Play
+              </a>
+              <a class="btn btn-secondary" href="#features">
+                Explore Game Modes
+              </a>
+            </div>
+
+            <div class="stat-strip">
+              <div class="stat-item">
+                <div class="stat-val">350+</div>
+                <div class="stat-label">Illustrated Cards</div>
+              </div>
+              <div class="stat-item">
+                <div class="stat-val">6</div>
+                <div class="stat-label">Continents</div>
+              </div>
+              <div class="stat-item">
+                <div class="stat-val">100%</div>
+                <div class="stat-label">Offline Solo</div>
+              </div>
+              <div class="stat-item">
+                <div class="stat-val">4-Digit</div>
+                <div class="stat-label">Live PIN Rooms</div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Interactive Flippable Postcard Preview -->
+          <div class="postcard-stage">
+            <div
+              class="postcard-flip-wrap"
+              id="demoPostcard"
+              role="button"
+              tabindex="0"
+              aria-label="Click to flip sample postcard and inspect postmark reveal"
+            >
+              <!-- Front -->
+              <div class="postcard-face">
+                <div class="postcard-front-art">
+                  <div class="postcard-badge-row">
+                    <span class="mini-chip">DAILY ISSUE · CARD 2/5</span>
+                    <span class="mini-chip">🎨 CARTOON</span>
+                  </div>
+                  <!-- Vintage Santorini-inspired vector travel poster -->
+                  <svg viewBox="0 0 360 360" width="100%" height="100%" preserveAspectRatio="xMidYMax slice" style="position:absolute;inset:0;">
+                    <defs>
+                      <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+                        <stop offset="0%" stop-color="#D97D54"/>
+                        <stop offset="48%" stop-color="#F2C88B"/>
+                        <stop offset="100%" stop-color="#F8E2B4"/>
+                      </linearGradient>
+                      <linearGradient id="sea" x1="0" y1="0" x2="0" y2="1">
+                        <stop offset="0%" stop-color="#4F7A8A"/>
+                        <stop offset="100%" stop-color="#224452"/>
+                      </linearGradient>
+                    </defs>
+                    <rect width="360" height="230" fill="url(#sky)"/>
+                    <circle cx="268" cy="176" r="34" fill="#FFF4D2" opacity="0.92"/>
+                    <rect y="210" width="360" height="150" fill="url(#sea)"/>
+                    <!-- Sun shimmer -->
+                    <rect x="242" y="220" width="52" height="4" rx="2" fill="#F8E2B4" opacity="0.7"/>
+                    <rect x="252" y="232" width="32" height="3.5" rx="2" fill="#F8E2B4" opacity="0.5"/>
+                    <rect x="258" y="244" width="20" height="3" rx="2" fill="#F8E2B4" opacity="0.35"/>
+                    <!-- Cliffs -->
+                    <path d="M0 198 L95 190 L168 232 L212 292 L244 360 L0 360 Z" fill="#8D4933"/>
+                    <path d="M0 230 L125 235 L178 296 L216 360 L0 360 Z" fill="#6D3524"/>
+                    <!-- Whitewashed domes -->
+                    <rect x="18" y="138" width="66" height="62" rx="4" fill="#FFFBF4"/>
+                    <path d="M22 138 C22 110 80 110 80 138 Z" fill="#2A658E"/>
+                    <rect x="74" y="160" width="62" height="50" rx="4" fill="#F8EFE0"/>
+                    <path d="M80 160 C80 136 130 136 130 160 Z" fill="#2A658E"/>
+                    <rect x="122" y="182" width="44" height="36" rx="3" fill="#FFFBF4"/>
+                    <rect x="34" y="156" width="12" height="20" rx="6" fill="#224452"/>
+                    <rect x="56" y="156" width="12" height="20" rx="6" fill="#224452"/>
+                    <rect x="96" y="176" width="14" height="20" rx="7" fill="#224452"/>
+                    <!-- Distant volcano silhouette -->
+                    <path d="M200 212 Q256 196 312 212 Z" fill="#5D534D" opacity="0.65"/>
+                    <!-- Vintage postmark cancel lines -->
+                    <g stroke="#231E1A" stroke-opacity="0.38" fill="none" stroke-width="1.6">
+                      <circle cx="298" cy="76" r="24"/>
+                      <circle cx="298" cy="76" r="18"/>
+                      <path d="M236 68 Q250 62 264 68 T292 68"/>
+                      <path d="M236 76 Q250 70 264 76 T292 76"/>
+                      <path d="M236 84 Q250 78 264 84 T292 84"/>
+                    </g>
+                  </svg>
+                  <div style="z-index:2;padding:14px;background:linear-gradient(180deg,transparent,rgba(35,30,26,0.68));color:#FFFBF4;">
+                    <div style="font-size:11px;font-weight:800;letter-spacing:0.12em;opacity:0.86;">WHERE IN THE WORLD?</div>
+                    <div style="font-family:var(--serif);font-size:20px;font-weight:700;">Tap postcard to stamp &amp; reveal →</div>
+                  </div>
+                </div>
+                <div class="postcard-front-footer">
+                  <div class="clue-pills">
+                    <span class="clue-pill">Volcanic Caldera</span>
+                    <span class="clue-pill">Mediterranean</span>
+                  </div>
+                  <span style="font-size:12px;font-weight:800;color:var(--terracotta);">965 pts</span>
+                </div>
+              </div>
+
+              <!-- Back -->
+              <div class="postcard-face postcard-back">
+                <div>
+                  <div class="postmark-header">
+                    <div>
+                      <div style="font-size:11px;font-weight:800;letter-spacing:0.09em;color:var(--muted);">POSTMARK · SUMMER DISPATCH</div>
+                      <div style="font-family:var(--serif);font-size:28px;font-weight:700;line-height:1.15;margin-top:4px;">Santorini</div>
+                      <div style="font-size:14px;color:var(--muted);font-weight:600;">Cyclades, Greece</div>
+                    </div>
+                    <div class="stamp-ring">
+                      <span>STAMPED</span>
+                      <span style="font-size:13px;">✓ 965</span>
+                    </div>
+                  </div>
+
+                  <div class="score-banner" style="margin-top:16px;">
+                    <div>
+                      <div style="font-size:11px;font-weight:800;letter-spacing:0.06em;color:var(--forest);text-transform:uppercase;">Pin Accuracy</div>
+                      <div style="font-size:17px;font-weight:800;color:var(--ink);">19.4 km · Bullseye!</div>
+                    </div>
+                    <div style="text-align:right;">
+                      <div style="font-size:11px;font-weight:700;color:var(--muted);">Compass</div>
+                      <div style="font-size:16px;font-weight:800;color:var(--terracotta);">🧭 SE 138°</div>
+                    </div>
+                  </div>
+
+                  <p style="font-size:13.5px;color:var(--ink);margin:14px 0 0;">
+                    Whitewashed cliffside villages perch above a submerged volcanic caldera shaped by one of history's largest eruptions.
+                  </p>
+                </div>
+
+                <div class="trivia-box">
+                  <div style="font-size:11px;font-weight:800;letter-spacing:0.08em;color:var(--terracotta);text-transform:uppercase;">🧠 Postcard Secrets (+100 pts)</div>
+                  <div style="font-size:13px;font-weight:700;margin:4px 0 8px;">Which sea surrounds the Cyclades archipelago?</div>
+                  <div style="display:flex;gap:6px;flex-wrap:wrap;">
+                    <span class="pill-tag pill-forest">✓ Aegean Sea</span>
+                    <span class="pill-tag" style="background:#ECE2D0;color:var(--muted);">Adriatic Sea</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <button class="flip-hint" id="flipPostcardBtn" type="button">
+              ↻ Flip Postcard Preview
+            </button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Two Playable Worlds -->
+    <section id="worlds">
+      <div class="container">
+        <div class="section-head">
+          <div class="section-kicker">Two Distinct Visual Editions</div>
+          <h2>Play Offline with Vintage Posters or Switch to Live Landmark Photos.</h2>
+          <p class="section-desc">
+            Every edition maintains its own Traveler's Passport, streak, and daily dispatch—so you can play offline on a flight or explore real-world photography anytime.
+          </p>
+        </div>
+
+        <div class="two-col">
+          <article class="world-card accent-terracotta">
+            <span class="pill-tag pill-terracotta">🎨 100% Offline Ready</span>
+            <h3>Cartoon Postcards</h3>
+            <p>
+              350 bundled vintage travel-poster illustrations spanning iconic capitals, alpine passes, ancient citadels, and remote islands across 6 continents.
+            </p>
+            <ul class="check-list">
+              <li><span class="check-dot">✓</span> Zero internet or sign-in required for solo play</li>
+              <li><span class="check-dot">✓</span> Popularity-weighted decks so world icons arrive early</li>
+              <li><span class="check-dot">✓</span> Destination Mix toggle: Classic Hits, Balanced, or Hidden Gems</li>
+            </ul>
+          </article>
+
+          <article class="world-card accent-forest">
+            <span class="pill-tag pill-forest">📷 Creative Commons &amp; Public Domain</span>
+            <h3>Real Photos (Wikimedia Commons)</h3>
+            <p>
+              Live landmark photography sourced on-device from the Wikimedia Commons API with smart filtering, next-card prefetching, and full attribution.
+            </p>
+            <ul class="check-list">
+              <li><span class="check-dot">✓</span> Silent next-card prefetching for instant transitions</li>
+              <li><span class="check-dot">✓</span> Cycle alternate angles and cache favorites locally</li>
+              <li><span class="check-dot">✓</span> Photographer, license, and Commons source links on every card</li>
+            </ul>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- Features & Game Modes -->
+    <section id="features">
+      <div class="container">
+        <div class="section-head">
+          <div class="section-kicker">Built for Geography Lovers</div>
+          <h2>Every Way to Explore the Globe.</h2>
+          <p class="section-desc">
+            From five-card morning rituals to high-stakes survival runs and real-time multiplayer rooms with friends.
+          </p>
+        </div>
+
+        <div class="feature-grid">
+          <div class="feature-card">
+            <div class="feature-icon">📅</div>
+            <h3>Daily Dispatch &amp; Archive</h3>
+            <p>A fresh 5-card issue every day with Streak Freezes and a streak-safe Archive Calendar to replay missed issues anytime.</p>
+          </div>
+
+          <div class="feature-card">
+            <div class="feature-icon">🌐</div>
+            <h3>Live Online PIN Rooms</h3>
+            <p>Host or join real-time rooms with a 4-digit PIN, compete on identical decks, and send live emoji reactions (🎯 🧭 😅 🔥 ✈️ 👏).</p>
+          </div>
+
+          <div class="feature-card">
+            <div class="feature-icon">⛽</div>
+            <h3>Survival Fuel &amp; Speed Run</h3>
+            <p>Stretch 15,000 km of travel fuel—earn +1,000 km bullseye bonuses—or race the 60-second Speed Run clock.</p>
+          </div>
+
+          <div class="feature-card">
+            <div class="feature-icon">🎯</div>
+            <h3>Weakest-Cards Drill</h3>
+            <p>One-tap training deck built automatically from your lowest-scoring stamps and toughest continent to sharpen weak regions.</p>
+          </div>
+
+          <div class="feature-card">
+            <div class="feature-icon">🧭</div>
+            <h3>Compass, Radar &amp; Expert Mode</h3>
+            <p>Spend optional points on Hemisphere or 1,500 km Radar hints, or go clue-free in Expert Mode for +20% bonus points.</p>
+          </div>
+
+          <div class="feature-card">
+            <div class="feature-icon">📱</div>
+            <h3>Landscape Split View &amp; Haptics</h3>
+            <p>Rotate seamlessly into side-by-side Postcard + Atlas Split View on phones and tablets with tactile pin, stamp, and bullseye haptics.</p>
+          </div>
+
+          <div class="feature-card">
+            <div class="feature-icon">🏆</div>
+            <h3>Leaderboards &amp; Tournaments</h3>
+            <p>Climb Daily Issue and Weekly Global Tournament boards, or share 6-character Duel Seeds and Pass &amp; Play on one device.</p>
+          </div>
+
+          <div class="feature-card">
+            <div class="feature-icon">💌</div>
+            <h3>Custom Postcard Creator</h3>
+            <p>Pick any photo from your device via Android Photo Picker, pin its coordinates, add a secret clue, and share a playable challenge link.</p>
+          </div>
+
+          <div class="feature-card">
+            <div class="feature-icon">☁️</div>
+            <h3>Cloud Backup &amp; Home Widget</h3>
+            <p>Keep your Passport synced across devices with optional Google Sign-In and track today's stamps from a Home Screen Widget.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Seasonal Collections -->
+    <section id="seasons" class="seasonal-band">
+      <div class="container">
+        <div class="section-head">
+          <div class="section-kicker">Curated Passport Challenges</div>
+          <h2>Seasonal Stamp Collections &amp; Limited Seals.</h2>
+          <p class="section-desc">
+            Stamp 5 destinations inside each curated collection to unlock an embossed gold seal in your Traveler's Passport.
+          </p>
+        </div>
+
+        <div class="seasonal-grid">
+          <div class="season-card">
+            <div class="season-emoji">❄️</div>
+            <div class="season-tag">Winter Edition</div>
+            <h3>Winter Lights</h3>
+            <p>Snowy alpine peaks, Nordic fjords, glaciers, and glowing winter lanterns.</p>
+            <span class="seal-pill">🏅 Winter Lights Seal</span>
+          </div>
+
+          <div class="season-card">
+            <div class="season-emoji">☀️</div>
+            <div class="season-tag">Summer Edition</div>
+            <h3>Mediterranean Summer</h3>
+            <p>Sunlit coasts, turquoise coves, whitewashed cliffs, and terracotta rooftops.</p>
+            <span class="seal-pill">🏅 Mediterranean Sun Seal</span>
+          </div>
+
+          <div class="season-card">
+            <div class="season-emoji">🏺</div>
+            <div class="season-tag">Heritage Edition</div>
+            <h3>Ancient Wonders</h3>
+            <p>Timeless ruins, sandstone temples, desert citadels, and historic crossroads.</p>
+            <span class="seal-pill">🏅 Timeless Heritage Seal</span>
+          </div>
+
+          <div class="season-card">
+            <div class="season-emoji">🌺</div>
+            <div class="season-tag">Island Edition</div>
+            <h3>Tropical Horizons</h3>
+            <p>Coral reefs, emerald lagoons, jungle waterfalls, and palm-lined bays.</p>
+            <span class="seal-pill">🏅 Island Voyager Seal</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- How It Works + Footprint Atlas -->
+    <section id="atlas">
+      <div class="container">
+        <div class="section-head">
+          <div class="section-kicker">Your Personal World Footprint</div>
+          <h2>Three Steps to Fill Your Passport Atlas.</h2>
+        </div>
+
+        <div class="steps-grid">
+          <div class="step-card">
+            <span class="step-num">1</span>
+            <h3>Study the Postcard</h3>
+            <p>Look for architecture, coastlines, flora, and landscape clues—or reveal optional region and radar hints.</p>
+          </div>
+          <div class="step-card">
+            <span class="step-num">2</span>
+            <h3>Pin on the World Atlas</h3>
+            <p>Pinch to zoom and pan smoothly across a high-resolution Natural Earth map, then press Stamp to lock your guess.</p>
+          </div>
+          <div class="step-card">
+            <span class="step-num">3</span>
+            <h3>Collect &amp; Master</h3>
+            <p>Flip the card to read facts, answer +100 pt Bonus Trivia, and watch your color-coded World Footprint grow.</p>
+          </div>
+        </div>
+
+        <div class="atlas-showcase">
+          <div class="atlas-svg-frame" aria-label="Illustrated world footprint map preview">
+            <svg viewBox="0 0 640 280" width="100%" height="auto" style="display:block;">
+              <rect width="640" height="280" fill="#466E7D"/>
+              <!-- Subtle graticule lines -->
+              <g stroke="#FFFBF4" stroke-opacity="0.14" stroke-width="1">
+                <line x1="0" y1="70" x2="640" y2="70"/>
+                <line x1="0" y1="140" x2="640" y2="140"/>
+                <line x1="0" y1="210" x2="640" y2="210"/>
+                <line x1="160" y1="0" x2="160" y2="280"/>
+                <line x1="320" y1="0" x2="320" y2="280"/>
+                <line x1="480" y1="0" x2="480" y2="280"/>
+              </g>
+              <!-- Stylized parchment continents -->
+              <g fill="#F3E7CF" stroke="#B7A484" stroke-width="1.2">
+                <!-- North America -->
+                <path d="M58 46 L146 38 L194 64 L178 106 L144 128 L128 150 L102 134 L82 102 L54 78 Z"/>
+                <!-- Greenland -->
+                <path d="M214 20 L256 18 L248 48 L220 46 Z"/>
+                <!-- South America -->
+                <path d="M150 156 L196 168 L216 206 L190 256 L168 260 L158 214 L142 184 Z"/>
+                <!-- Europe -->
+                <path d="M286 48 L352 40 L372 76 L342 98 L294 96 L282 72 Z"/>
+                <!-- Africa -->
+                <path d="M286 108 L356 106 L388 148 L364 218 L328 228 L302 182 L276 144 Z"/>
+                <!-- Asia -->
+                <path d="M368 42 L516 44 L558 84 L536 134 L484 152 L442 142 L404 122 L374 96 Z"/>
+                <!-- Australia -->
+                <path d="M498 186 L568 182 L580 226 L536 238 L496 222 Z"/>
+              </g>
+              <!-- Great-circle arc example -->
+              <path d="M166 96 Q246 46 312 82" fill="none" stroke="#FFFBF4" stroke-width="2" stroke-dasharray="5 5" opacity="0.85"/>
+              <!-- Color-coded accuracy pins -->
+              <!-- ForestGreen 900+ -->
+              <g fill="#2D5A52" stroke="#FFFBF4" stroke-width="2">
+                <circle cx="312" cy="82" r="6"/>
+                <circle cx="338" cy="88" r="6"/>
+                <circle cx="534" cy="96" r="6"/>
+                <circle cx="166" cy="96" r="6"/>
+                <circle cx="548" cy="212" r="6"/>
+              </g>
+              <!-- AmberGold 650-899 -->
+              <g fill="#C58A2B" stroke="#FFFBF4" stroke-width="2">
+                <circle cx="174" cy="196" r="5.5"/>
+                <circle cx="348" cy="130" r="5.5"/>
+                <circle cx="448" cy="116" r="5.5"/>
+                <circle cx="112" cy="108" r="5.5"/>
+              </g>
+              <!-- Terracotta <650 -->
+              <g fill="#B94B38" stroke="#FFFBF4" stroke-width="2">
+                <circle cx="342" cy="198" r="5.5"/>
+                <circle cx="496" cy="132" r="5.5"/>
+                <circle cx="294" cy="60" r="5.5"/>
+              </g>
+            </svg>
+          </div>
+
+          <div>
+            <span class="pill-tag pill-amber">🗺️ Color-Coded Accuracy</span>
+            <h3 style="font-family:var(--serif);font-size:24px;margin:10px 0 8px;">World Footprint Map</h3>
+            <p style="margin:0;color:var(--muted);font-size:15px;">
+              Every stamped postcard lights up on your interactive Passport Atlas—color-coded by your personal best score so you can spot mastered regions and weak spots at a glance.
+            </p>
+            <div class="legend-row">
+              <span class="legend-chip"><span class="dot" style="background:#2D5A52;"></span>900+ Bullseye</span>
+              <span class="legend-chip"><span class="dot" style="background:#C58A2B;"></span>650–899 Close</span>
+              <span class="legend-chip"><span class="dot" style="background:#B94B38;"></span>&lt;650 Review</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Bottom CTA -->
+    <section>
+      <div class="container">
+        <div class="cta-box">
+          <div>
+            <h2>Ready for Today's Dispatch?</h2>
+            <p>
+              Free to play offline with 350 illustrated postcards. Optional Google Sign-In unlocks Cloud Backup, Daily Leaderboards, and Live Multiplayer PIN Rooms.
+            </p>
+          </div>
+          <div class="cta-actions">
+            <a
+              class="btn btn-primary"
+              href="https://play.google.com/store/apps/details?id=com.xx.wishyouwere"
+              target="_blank"
+              rel="noopener"
+            >
+              Get WishYouWere on Google Play
+            </a>
+            <a class="btn btn-secondary" href="./privacy-policy.html">
+              Privacy Policy
+            </a>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <div class="container">
+      <div class="footer-inner">
+        <div class="brand">
+          <span class="brand-text">
+            <span class="brand-title">WishYouWere: Postcard Atlas</span>
+            <span style="font-size:12px;color:var(--muted);">Package ID: com.xx.wishyouwere · Android 8.0+</span>
+          </span>
+        </div>
+
+        <div class="footer-links">
+          <a href="https://play.google.com/store/apps/details?id=com.xx.wishyouwere" target="_blank" rel="noopener">Google Play</a>
+          <a href="./privacy-policy.html">Privacy Policy</a>
+          <a href="./terms-of-service.html">Terms of Service</a>
+          <a href="mailto:physicsnik@gmail.com">Support</a>
+        </div>
+      </div>
+
+      <div class="footer-note">
+        &copy; 2026 WishYouWere. Atlas geometry derived from Natural Earth (Public Domain). Live landmark photography sourced from Wikimedia Commons under Creative Commons &amp; Public Domain licenses with per-card attribution.
+      </div>
+    </div>
+  </footer>
+
+  <script>
+    (function () {
+      var card = document.getElementById('demoPostcard');
+      var btn = document.getElementById('flipPostcardBtn');
+      function toggleFlip() {
+        card.classList.toggle('flipped');
+        btn.textContent = card.classList.contains('flipped')
+          ? '↻ Show Postcard Front'
+          : '↻ Flip Postcard Preview';
+      }
+      card.addEventListener('click', toggleFlip);
+      card.addEventListener('keydown', function (e) {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          toggleFlip();
+        }
+      });
+      btn.addEventListener('click', toggleFlip);
+    })();
+  </script>
+</body>
+</html>

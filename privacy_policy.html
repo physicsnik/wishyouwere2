@@ -1,94 +1,158 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Privacy Policy - WishYouWere</title>
-    <style>
-        body {
-            font-family: 'Segoe UI', Roboto, -apple-system, sans-serif;
-            background-color: #F7F1E3;
-            color: #231E1A;
-            line-height: 1.6;
-            margin: 0;
-            padding: 24px;
-        }
-        .container {
-            max-width: 800px;
-            margin: 0 auto;
-            background: #FBF6EC;
-            border: 2px solid #D9C8B0;
-            border-radius: 16px;
-            padding: 32px;
-            box-shadow: 0 4px 12px rgba(0,0,0,0.06);
-        }
-        h1 {
-            color: #C44536;
-            margin-top: 0;
-            border-bottom: 2px solid #D9C8B0;
-            padding-bottom: 12px;
-        }
-        h2 {
-            color: #1F3B36;
-            margin-top: 24px;
-        }
-        .meta {
-            color: #6E6258;
-            font-size: 0.9em;
-            margin-bottom: 24px;
-        }
-        a {
-            color: #C44536;
-            text-decoration: none;
-            font-weight: bold;
-        }
-        a:hover {
-            text-decoration: underline;
-        }
-        .footer {
-            margin-top: 36px;
-            padding-top: 16px;
-            border-top: 1px solid #D9C8B0;
-            font-size: 0.9em;
-            color: #6E6258;
-            text-align: center;
-        }
-    </style>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Privacy Policy — WishYouWere: Postcard Atlas</title>
+  <link rel="icon" type="image/png" href="./play_store_assets/app_icon_512x512.png" />
+  <style>
+    :root {
+      --bg: #FAF3E6;
+      --card: #FFFDF8;
+      --ink: #2B241E;
+      --muted: #6A5D52;
+      --accent: #C75D3B;
+      --green: #2E6A52;
+      --border: #E2D5C0;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 24px 16px 48px;
+      background: var(--bg);
+      color: var(--ink);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Georgia, serif;
+      line-height: 1.65;
+    }
+    main {
+      max-width: 760px;
+      margin: 0 auto;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 18px;
+      padding: 32px 28px;
+      box-shadow: 0 4px 18px rgba(43, 36, 30, 0.06);
+    }
+    .back-link {
+      display: inline-block;
+      margin-bottom: 14px;
+      font-size: 14px;
+      font-weight: 700;
+      color: var(--green);
+      text-decoration: none;
+    }
+    .back-link:hover { text-decoration: underline; }
+    .badge {
+      display: inline-block;
+      background: rgba(199, 93, 59, 0.14);
+      color: var(--accent);
+      font-weight: 700;
+      font-size: 12px;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      padding: 4px 10px;
+      border-radius: 999px;
+    }
+    h1 { margin: 12px 0 8px; font-size: 28px; line-height: 1.25; }
+    .meta {
+      color: var(--muted);
+      font-size: 14px;
+      margin-bottom: 24px;
+      padding-bottom: 16px;
+      border-bottom: 1px solid var(--border);
+    }
+    h2 { margin-top: 26px; margin-bottom: 8px; font-size: 19px; color: var(--green); }
+    p, li { font-size: 15px; }
+    ul { padding-left: 20px; }
+    a { color: var(--accent); text-decoration: none; font-weight: 600; }
+    a:hover { text-decoration: underline; }
+    code {
+      background: #F2E8D5;
+      padding: 2px 6px;
+      border-radius: 6px;
+      font-size: 13px;
+    }
+  </style>
 </head>
 <body>
-    <div class="container">
-        <h1>WishYouWere - Privacy Policy</h1>
-        <div class="meta">
-            <strong>Application ID:</strong> com.xx.wishyouwere<br>
-            <strong>Last Updated:</strong> May 2026<br>
-            <strong>Developer Contact:</strong> <a href="mailto:physicsnik@gmail.com">physicsnik@gmail.com</a>
-        </div>
-
-        <p>This Privacy Policy describes how <strong>WishYouWere</strong> ("we", "our", or "us") handles information when you use our mobile application on Android.</p>
-
-        <h2>1. Information Collection and Privacy</h2>
-        <p>WishYouWere is designed with user privacy as a foundational priority. We <strong>do not require user registration, account login, or personal identification</strong>. We do not collect or request your real name, phone number, contacts, or precise device location (GPS).</p>
-
-        <h2>2. Local On-Device Data Storage</h2>
-        <p>Your game scores, completed daily issues, unlocked achievements, favorite starred cards, and user settings (such as miles/km preference and sound effects toggle) are saved <strong>locally on your Android device</strong> using standard Android SharedPreferences. This data never leaves your device and can be erased at any time by clearing application data.</p>
-
-        <h2>3. Third-Party Services and Network Requests</h2>
-        <ul>
-            <li><strong>Cartoon Postcards Mode:</strong> Operates 100% offline using bundled assets.</li>
-            <li><strong>Real Photos Mode:</strong> Fetches Creative Commons and Public Domain landmark photos directly from the public Wikimedia Commons API (<a href="https://commons.wikimedia.org" target="_blank">commons.wikimedia.org</a>).</li>
-            <li><strong>Google AdMob SDK:</strong> The app integrates Google AdMob to display banner advertisements. AdMob may automatically collect anonymous device identifiers (Advertising ID) and IP addresses to serve non-personalized or contextual ads in compliance with Google Play Developer Policies. You may toggle banner ads off at any time via the in-app setting.</li>
-        </ul>
-
-        <h2>4. Children's Privacy</h2>
-        <p>WishYouWere is suitable for general audiences (rated 3+) and complies with Google Play Families Policy guidelines. We do not knowingly collect personal data from children under the age of 13.</p>
-
-        <h2>5. Contact Us</h2>
-        <p>If you have any questions or feedback regarding this Privacy Policy, please contact us via email at:<br>
-        📧 <a href="mailto:physicsnik@gmail.com">physicsnik@gmail.com</a></p>
-
-        <div class="footer">
-            &copy; 2026 WishYouWere. All rights reserved.
-        </div>
+  <main>
+    <a class="back-link" href="./index.html">← Back to WishYouWere Home</a>
+    <div><span class="badge">WishYouWere: Postcard Atlas</span></div>
+    <h1>Privacy Policy</h1>
+    <div class="meta">
+      <strong>Last Updated:</strong> December 2026 &nbsp;·&nbsp;
+      <strong>Package ID:</strong> <code>com.xx.wishyouwere</code> &nbsp;·&nbsp;
+      <strong>Contact:</strong> <a href="mailto:physicsnik@gmail.com">physicsnik@gmail.com</a>
     </div>
+
+    <p>
+      This Privacy Policy explains how <strong>WishYouWere</strong> ("we", "us", or "our") handles
+      information when you use our Android application.
+    </p>
+
+    <h2>1. Local Offline Play &amp; Device Storage</h2>
+    <p>
+      Solo gameplay in Cartoon mode, Practice, Themed &amp; Expert Decks, Pass &amp; Play, and Speed Run
+      works offline without creating an account. Your local game progress, Passport stamps,
+      achievements, favorites, Streak Freezes, and settings (units, theme, sound, daily reminder
+      preference, destination mix) are stored locally on your device using Android SharedPreferences.
+      We <strong>never</strong> access your device's GPS/location sensors, contacts, camera,
+      or microphone. When creating a Custom Postcard, photos are chosen strictly through the
+      zero-permission Android Photo Picker.
+    </p>
+
+    <h2>2. Optional Google Sign-In &amp; Firebase Cloud Services</h2>
+    <p>
+      If you choose to sign in with Google to use <strong>Cloud Backup &amp; Restore</strong>,
+      <strong>Live Online PIN Rooms</strong>, or the <strong>Daily &amp; Weekly Leaderboards</strong>,
+      we use <strong>Firebase Authentication</strong> and <strong>Cloud Firestore</strong> to store:
+    </p>
+    <ul>
+      <li>Your Firebase user ID and display name (used for your Passport backup, multiplayer room roster, and leaderboard entries you submit).</li>
+      <li>Your backed-up Passport stamps, streak counts, Streak Freezes, Bonus Trivia points, favorites, and app preferences.</li>
+      <li>Temporary multiplayer room state (4-digit room PIN, player names, ready status, live emoji reactions, and round scores).</li>
+    </ul>
+    <p>
+      Signing in with Google is completely optional. You may sign out at any time inside the app's
+      Cloud Backup strip.
+    </p>
+
+    <h2>3. Third-Party Services &amp; Media</h2>
+    <ul>
+      <li>
+        <strong>Wikimedia Commons API:</strong> When you switch to Real Photos mode, the app downloads
+        Creative Commons and Public Domain landmark images from
+        <a href="https://commons.wikimedia.org" target="_blank" rel="noopener">commons.wikimedia.org</a>
+        and caches them locally on your device (capped at 100 MB).
+      </li>
+      <li>
+        <strong>Google AdMob SDK:</strong> The app uses Google Mobile Ads (AdMob) to display banner
+        advertisements. Google AdMob may collect device identifiers (such as the Advertising ID) and
+        diagnostics to serve and measure ads in accordance with
+        <a href="https://policies.google.com/privacy" target="_blank" rel="noopener">Google's Privacy Policy</a>.
+      </li>
+    </ul>
+
+    <h2>4. Local Notifications</h2>
+    <p>
+      If you enable the optional <strong>Daily Issue Reminder</strong>, the app schedules a local
+      notification on your device at 9:00 AM. No push notification tokens or reminder data are sent
+      to external servers.
+    </p>
+
+    <h2>5. Audience &amp; Children's Privacy</h2>
+    <p>
+      WishYouWere is intended for a general audience aged <strong>13 and older</strong> and is not
+      directed to children under 13. We do not knowingly collect personal information from children
+      under 13.
+    </p>
+
+    <h2>6. Data Deletion &amp; Contact Us</h2>
+    <p>
+      To delete local data, clear app storage or uninstall WishYouWere. To request deletion of your
+      Firebase Cloud Backup or Leaderboard records, email us from the associated account at
+      <a href="mailto:physicsnik@gmail.com">physicsnik@gmail.com</a>.
+    </p>
+  </main>
 </body>
 </html>
