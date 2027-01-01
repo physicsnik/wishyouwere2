@@ -5,7 +5,7 @@
 # WishYouWere: Postcard Atlas
 
 **A vintage postcard geography game for Android built with Kotlin & Jetpack Compose.**  
-Pin 350 illustrated travel posters and live Wikimedia Commons landmark photos on a Natural Earth world atlas.
+Pin 500 illustrated travel posters and 500 live Wikimedia Commons landmark destinations on a Natural Earth world atlas.
 
 [![Platform](https://img.shields.io/badge/Android-API%2026--36-2D5A52?style=for-the-badge&logo=android&logoColor=white)](https://play.google.com/store/apps/details?id=com.xx.wishyouwere)
 [![Kotlin](https://img.shields.io/badge/Kotlin-Jetpack%20Compose-B94B38?style=for-the-badge&logo=kotlin&logoColor=white)](https://developer.android.com/compose)
@@ -34,7 +34,7 @@ Pin 350 illustrated travel posters and live Wikimedia Commons landmark photos on
 
 ## Two Playable Modes
 
-1. **Cartoon Postcards (100% Offline)** — 350 bundled vintage travel-poster illustrations spanning 6 continents (`app/src/main/assets/cards/*.webp` and `thumbs/*.webp`). Works immediately with zero network or sign-in required.
+1. **Cartoon Postcards (100% Offline)** — 500 bundled vintage travel-poster illustrations spanning 6 continents (`app/src/main/assets/cards/*.webp` and `thumbs/*.webp`). Works immediately with zero network or sign-in required.
 2. **Real Photos (Wikimedia Commons)** — Fetches Creative Commons & Public Domain landmark photography on-device via the Wikimedia Commons API, prefetches the upcoming card silently, lets you cycle alternate photos, caches locally for offline replay, and displays full photographer + license attribution.
 
 ---
@@ -56,11 +56,11 @@ Pin 350 illustrated travel posters and live Wikimedia Commons landmark photos on
 
 - **UI & Architecture:** Kotlin, Jetpack Compose, Material 3, ViewModel + StateFlow, custom Canvas world atlas & brass compass, adaptive `BoxWithConstraints` split layouts.
 - **Cloud & Auth (Optional):** Firebase Authentication (Google Sign-In via Jetpack Credential Manager) and Cloud Firestore with zero-trust `firestore.rules`.
-- **Assets & Data:** Natural Earth equirectangular atlas (`world_map.webp`), `postcards.json` (350 cartoon cards), `postcards_wikimedia.json` (real-photo catalog), and `daily_schedule.json`.
+- **Assets & Data:** Natural Earth equirectangular atlas (`world_map.webp`), `postcards.json` (500 cartoon cards), `postcards_wikimedia.json` (500 real-photo destinations), and `daily_schedule.json` (100 unique daily issues).
 
 ```text
 ├── app/src/main/
-│   ├── assets/                 # World atlas, 350 WebP cards/thumbs, JSON catalogs
+│   ├── assets/                 # World atlas, 500 WebP cards/thumbs, JSON catalogs
 │   └── java/com/xx/wishyouwere/
 │       ├── auth/               # Optional Google Sign-In via Credential Manager
 │       ├── data/               # Repositories, Storage, Cloud Sync, Online Rooms, Wikimedia
@@ -90,7 +90,7 @@ Pin 350 illustrated travel posters and live Wikimedia Commons landmark photos on
    ```
 4. Validate postcard catalogs:
    ```bash
-   python3 validate_catalog.py
+   python3 scripts/validate_catalog.py
    ```
 
 ### Publishing the GitHub Pages Home Page

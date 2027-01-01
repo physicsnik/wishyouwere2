@@ -53,6 +53,17 @@ object SurvivalRules {
     const val INITIAL_FUEL_KM = 15_000.0
     const val BULLSEYE_BONUS_FUEL_KM = 1_000.0
     const val BULLSEYE_THRESHOLD_KM = 25.0
+    const val SURVIVAL_DECK_SIZE = 40
+    const val SURVIVAL_COMPLETE_BONUS_POINTS = 1000
+    const val SURVIVAL_COMPLETE_FREEZE_REWARD = 2
+    val CHECKPOINT_CARDS = setOf(10, 20, 30)
+    const val CHECKPOINT_BONUS_FUEL_KM = 1_000.0
+
+    fun checkpointBonusFuelKm(stampedCount: Int): Double =
+        if (stampedCount in CHECKPOINT_CARDS) CHECKPOINT_BONUS_FUEL_KM else 0.0
+
+    fun isSurvivalCleared(stampedCount: Int, deckSize: Int): Boolean =
+        deckSize >= SURVIVAL_DECK_SIZE && stampedCount >= SURVIVAL_DECK_SIZE
 }
 
 object WeeklyTournament {
@@ -120,4 +131,15 @@ data class CustomPostcardItem(
     val lon: Double,
     val photoUri: String? = null,
     val createdDate: String,
+)
+
+@Serializable
+data class SavedSurvivalSession(
+    val modeKey: String,
+    val deckIds: List<String>,
+    val currentIndex: Int,
+    val results: List<com.xx.wishyouwere.data.CardGuessResult>,
+    val remainingFuelKm: Double,
+    val title: String,
+    val savedDateIso: String,
 )

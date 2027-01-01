@@ -93,9 +93,10 @@ import com.xx.wishyouwere.game.PostcardShareRenderer
 import com.xx.wishyouwere.game.ProgressiveHintHelper
 import com.xx.wishyouwere.game.Scoring
 import com.xx.wishyouwere.game.SurvivalRules
+import com.xx.wishyouwere.ui.components.CelebrationOverlay
 import com.xx.wishyouwere.ui.components.PostcardVisual
+import com.xx.wishyouwere.ui.components.RevealedPostcardBackContent
 import com.xx.wishyouwere.ui.components.WorldMapCanvas
-import com.xx.wishyouwere.ui.components.CompassDial
 import com.xx.wishyouwere.ui.theme.AmberGold
 import com.xx.wishyouwere.ui.theme.ForestGreen
 import com.xx.wishyouwere.ui.theme.OnAccentLight
@@ -116,10 +117,14 @@ fun PlayScreen(
     speedRunSeconds: Int? = null,
     isExpertMode: Boolean = false,
     isSurvivalMode: Boolean = false,
+    initialFuelKm: Double = SurvivalRules.INITIAL_FUEL_KM,
     favorites: Set<String> = emptySet(),
     answeredTriviaIds: Set<String> = emptySet(),
     onToggleFavorite: (String) -> Unit = {},
     onBonusTriviaCorrect: (String, Int) -> Unit = { _, _ -> },
+    onExactPinAchieved: (PostcardEntry, Int) -> Unit = { _, _ -> },
+    onHotStreakBonus: (Int, Int) -> Unit = { _, _ -> },
+    onSurvivalProgressChanged: (Int, List<CardGuessResult>, Double) -> Unit = { _, _, _ -> },
     onBack: () -> Unit,
     onSwitchToCartoon: () -> Unit,
     onCardStamped: (CardGuessResult, Boolean) -> Unit,
@@ -144,10 +149,18 @@ fun PlayScreen(
     var radarHintUsed by remember(currentIndex) { mutableStateOf(false) }
     var currentPhotoMeta by remember(currentIndex, mode) { mutableStateOf<WikimediaPhotoMeta?>(null) }
     var speedRunFinished by remember { mutableStateOf(false) }
-    var remainingFuelKm by remember { mutableDoubleStateOf(SurvivalRules.INITIAL_FUEL_KM) }
+    var remainingFuelKm by remember { mutableDoubleStateOf(initialFuelKm) }
     var lastFuelGain by remember(currentIndex) { mutableIntStateOf(0) }
+    var lastCheckpointCard by remember(currentIndex) { mutableIntStateOf(0) }
+    var exactPinCelebrationCard by remember { mutableStateOf<Pair<String, Int>?>(null) }
+    var checkpointCelebrationCard by remember { mutableStateOf<Int?>(null) }
 
-    val safeIndex = currentIndex.coerceIn(0, (deck.size - 1).coerceAtLeast(0))
+    if (deck.isEmpty()) {
+        LaunchedEffect(Unit) { onBack() }
+        return
+    }
+
+    val safeIndex = currentIndex.coerceIn(0, deck.lastIndex)
     val card = deck[safeIndex]
     val currentResult = results.firstOrNull { it.cardId == card.id }
     val isStamped = currentResult != null
@@ -201,20 +214,66 @@ fun PlayScreen(
         results = updated
 
         val isBullseye = distKm <= SurvivalRules.BULLSEYE_THRESHOLD_KM
+        val isExactPin = Scoring.isExactPin(score, isExpertMode)
+        val nextHotStreak = Scoring.computeTrailingHotStreak(updated)
+        val hitHotStreakBonus = nextHotStreak >= Scoring.HOT_STREAK_MIN_COUNT
         var lowFuel = false
+        var hitCheckpoint = false
         if (isSurvivalMode) {
-            val bonus = if (isBullseye) SurvivalRules.BULLSEYE_BONUS_FUEL_KM else 0.0
-            lastFuelGain = bonus.toInt()
-            remainingFuelKm = (remainingFuelKm - distKm + bonus).coerceAtLeast(0.0)
+            val bullseyeBonus = if (isBullseye) SurvivalRules.BULLSEYE_BONUS_FUEL_KM else 0.0
+            val postGuessFuel = (remainingFuelKm - distKm + bullseyeBonus).coerceAtLeast(0.0)
+            val checkpointBonus = if (postGuessFuel > 0.0) SurvivalRules.checkpointBonusFuelKm(updated.size) else 0.0
+            if (checkpointBonus > 0.0) {
+                hitCheckpoint = true
+                lastCheckpointCard = updated.size
+                checkpointCelebrationCard = updated.size
+            } else {
+                lastCheckpointCard = 0
+            }
+            lastFuelGain = (bullseyeBonus + checkpointBonus).toInt()
+            remainingFuelKm = (postGuessFuel + checkpointBonus).coerceAtLeast(0.0)
             lowFuel = remainingFuelKm <= 3000.0
             if (lowFuel) {
                 com.xx.wishyouwere.game.AudioEffects.playFuelWarningSfx()
             }
+            onSurvivalProgressChanged(
+                (currentIndex + 1).coerceAtMost(deck.lastIndex),
+                updated,
+                remainingFuelKm,
+            )
         }
         val allDone = updated.size >= deck.size || (isSurvivalMode && remainingFuelKm <= 0.0)
 
-        // Distinct tactile feedback: bullseye confirm, low-fuel reject, or classic stamp thud
+        if (isExactPin) {
+            exactPinCelebrationCard = card.city to score
+            onExactPinAchieved(card, Scoring.PERFECT_PIN_PASSPORT_BONUS)
+        }
+        if (hitHotStreakBonus) {
+            onHotStreakBonus(nextHotStreak, Scoring.HOT_STREAK_PASSPORT_BONUS)
+        }
+
+        // Distinct tactile feedback: exact pin fanfare, checkpoint refuel, hot-streak chime, bullseye confirm, or classic stamp thud
         when {
+            isExactPin -> {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                    view.performHapticFeedback(HapticFeedbackConstants.CONFIRM)
+                } else {
+                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                }
+                com.xx.wishyouwere.game.AudioEffects.playPerfectPinFanfareSfx()
+            }
+            hitCheckpoint -> {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                    view.performHapticFeedback(HapticFeedbackConstants.CONFIRM)
+                }
+                com.xx.wishyouwere.game.AudioEffects.playCheckpointRefuelSfx()
+            }
+            hitHotStreakBonus -> {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                    view.performHapticFeedback(HapticFeedbackConstants.CONFIRM)
+                }
+                com.xx.wishyouwere.game.AudioEffects.playHotStreakSfx()
+            }
             isBullseye && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R -> {
                 view.performHapticFeedback(HapticFeedbackConstants.CONFIRM)
                 com.xx.wishyouwere.game.AudioEffects.playAchievementSfx()
@@ -232,6 +291,7 @@ fun PlayScreen(
     }
 
     val runningScore = results.sumOf { it.score }
+    val currentHotStreak = Scoring.computeTrailingHotStreak(results)
 
     BoxWithConstraints(
         modifier = Modifier
@@ -320,6 +380,22 @@ fun PlayScreen(
                         }
                     }
 
+                    if (currentHotStreak >= 2) {
+                        Surface(
+                            shape = RoundedCornerShape(999.dp),
+                            color = if (currentHotStreak >= Scoring.HOT_STREAK_MIN_COUNT) AmberGold.copy(alpha = 0.24f) else colors.surface,
+                            border = BorderStroke(1.dp, if (currentHotStreak >= Scoring.HOT_STREAK_MIN_COUNT) AmberGold else StampTerracotta.copy(alpha = 0.65f)),
+                        ) {
+                            Text(
+                                text = "🔥×$currentHotStreak",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = colors.onSurface,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
+                            )
+                        }
+                    }
+
                     Surface(
                         shape = RoundedCornerShape(999.dp),
                         color = colors.surface,
@@ -351,7 +427,17 @@ fun PlayScreen(
                     },
                     trackColor = colors.surfaceVariant,
                 )
-                if (lastFuelGain > 0 && isStamped) {
+                if (lastCheckpointCard > 0 && isStamped) {
+                    Text(
+                        text = "⛽ Checkpoint $lastCheckpointCard/${SurvivalRules.SURVIVAL_DECK_SIZE} Reached · +${Scoring.formatDistance(SurvivalRules.CHECKPOINT_BONUS_FUEL_KM, useMiles)} refuel!",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = AmberGold,
+                        modifier = Modifier
+                            .align(Alignment.CenterHorizontally)
+                            .padding(top = 4.dp),
+                    )
+                } else if (lastFuelGain > 0 && isStamped) {
                     Text(
                         text = "🎯 Dead-On Bonus: +${Scoring.formatDistance(SurvivalRules.BULLSEYE_BONUS_FUEL_KM, useMiles)} fuel!",
                         style = MaterialTheme.typography.labelSmall,
@@ -425,48 +511,23 @@ fun PlayScreen(
                                             .graphicsLayer { rotationY = 180f },
                                     ) {
                                         currentResult?.let { res ->
-                                            Column(
-                                                modifier = Modifier
-                                                    .fillMaxSize()
-                                                    .background(colors.surface)
-                                                    .verticalScroll(rememberScrollState())
-                                                    .padding(14.dp),
-                                            ) {
-                                                Text(
-                                                    text = "POSTMARK · ${card.dateLabel.uppercase()} ${card.year}",
-                                                    style = MaterialTheme.typography.labelSmall,
-                                                    color = colors.onSurfaceVariant,
-                                                )
-                                                Text(
-                                                    text = card.city,
-                                                    style = MaterialTheme.typography.headlineSmall,
-                                                    fontWeight = FontWeight.Bold,
-                                                    color = colors.onSurface,
-                                                )
-                                                Text(
-                                                    text = if (card.region.isNotBlank()) "${card.region}, ${card.country}" else card.country,
-                                                    style = MaterialTheme.typography.bodySmall,
-                                                    color = colors.onSurfaceVariant,
-                                                )
-                                                Spacer(modifier = Modifier.height(8.dp))
-                                                Text(
-                                                    text = "${Scoring.stampLabel(res.score)} · ${res.score} / $maxCardScore pts",
-                                                    style = MaterialTheme.typography.titleMedium,
-                                                    fontWeight = FontWeight.Bold,
-                                                    color = if (res.score >= 700) colors.secondary else colors.primary,
-                                                )
-                                                Text(
-                                                    text = "Off by ${Scoring.formatDistance(res.distanceKm, useMiles)}",
-                                                    style = MaterialTheme.typography.bodySmall,
-                                                    color = colors.onSurfaceVariant,
-                                                )
-                                                Spacer(modifier = Modifier.height(8.dp))
-                                                Text(
-                                                    text = card.fact,
-                                                    style = MaterialTheme.typography.bodySmall,
-                                                    color = colors.onSurface,
-                                                )
-                                            }
+                                            RevealedPostcardBackContent(
+                                                card = card,
+                                                result = res,
+                                                mode = mode,
+                                                useMiles = useMiles,
+                                                maxCardScore = maxCardScore,
+                                                isExpertMode = isExpertMode,
+                                                showMiniArcMap = false,
+                                                hotStreakCount = currentHotStreak,
+                                                allCards = allCards,
+                                                fallbackDeck = deck,
+                                                isFavorite = favorites.contains(card.id),
+                                                alreadyRewardedTrivia = answeredTriviaIds.contains(card.id),
+                                                currentPhotoMeta = currentPhotoMeta,
+                                                onToggleFavorite = onToggleFavorite,
+                                                onBonusTriviaCorrect = onBonusTriviaCorrect,
+                                            )
                                         }
                                     }
                                 }
@@ -619,8 +680,9 @@ fun PlayScreen(
                                 )
                             }
                         } else {
-                            val outOfFuel = isSurvivalMode && remainingFuelKm <= 0.0
-                            val isLast = currentIndex >= deck.lastIndex || outOfFuel
+                            val survivalCleared = isSurvivalMode && SurvivalRules.isSurvivalCleared(results.size, deck.size)
+                            val outOfFuel = isSurvivalMode && remainingFuelKm <= 0.0 && !survivalCleared
+                            val isLast = currentIndex >= deck.lastIndex || outOfFuel || survivalCleared
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -670,12 +732,17 @@ fun PlayScreen(
                                     shape = RoundedCornerShape(12.dp),
                                     contentPadding = PaddingValues(horizontal = 12.dp),
                                     colors = ButtonDefaults.buttonColors(
-                                        containerColor = if (outOfFuel) StampTerracotta else ForestGreen,
+                                        containerColor = when {
+                                            survivalCleared -> AmberGold
+                                            outOfFuel -> StampTerracotta
+                                            else -> ForestGreen
+                                        },
                                         contentColor = OnAccentLight,
                                     ),
                                 ) {
                                     Text(
                                         text = when {
+                                            survivalCleared -> "🏆 Claim 40-Card Reward!"
                                             outOfFuel -> "Out of Fuel · Summary"
                                             isLast -> "View Summary"
                                             else -> "Next Postcard"
@@ -733,317 +800,30 @@ fun PlayScreen(
                             )
                         }
                     } else {
-                        // BACK: Revealed Postmark, Distance, Arc Map & Attribution
+                        // BACK: Revealed Postmark, Distance, Arc Map, Bonus Trivia & Attribution
                         Box(
                             modifier = Modifier
                                 .fillMaxSize()
                                 .graphicsLayer { rotationY = 180f },
                         ) {
                             currentResult?.let { res ->
-                            Column(
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .background(colors.surface)
-                                    .verticalScroll(rememberScrollState())
-                                    .padding(16.dp),
-                            ) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.Top,
-                                ) {
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Text(
-                                            text = "POSTMARK · ${card.dateLabel.uppercase()} ${card.year}",
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = colors.onSurfaceVariant,
-                                        )
-                                        Spacer(modifier = Modifier.height(2.dp))
-                                        Text(
-                                            text = card.city,
-                                            style = MaterialTheme.typography.headlineMedium,
-                                            color = colors.onSurface,
-                                        )
-                                        Text(
-                                            text = if (card.region.isNotBlank()) "${card.region}, ${card.country}" else card.country,
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = colors.onSurfaceVariant,
-                                        )
-                                    }
-
-                                    Row(verticalAlignment = Alignment.CenterVertically) {
-                                        val isFav = favorites.contains(card.id)
-                                        IconButton(onClick = { onToggleFavorite(card.id) }) {
-                                            Icon(
-                                                imageVector = if (isFav) Icons.Filled.Star else Icons.Outlined.StarBorder,
-                                                contentDescription = "Star postcard",
-                                                tint = if (isFav) AmberGold else colors.onSurfaceVariant,
-                                                modifier = Modifier.size(22.dp),
-                                            )
-                                        }
-
-                                        Surface(
-                                            shape = RoundedCornerShape(8.dp),
-                                            color = Color.Transparent,
-                                            border = BorderStroke(1.5.dp, colors.primary),
-                                        ) {
-                                            Column(
-                                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                                                horizontalAlignment = Alignment.CenterHorizontally,
-                                            ) {
-                                                Text(
-                                                    text = card.iso2,
-                                                    style = MaterialTheme.typography.titleMedium,
-                                                    fontWeight = FontWeight.ExtraBold,
-                                                    color = colors.primary,
-                                                )
-                                                Text(
-                                                    text = "${res.score}",
-                                                    style = MaterialTheme.typography.labelSmall,
-                                                    color = colors.onSurface,
-                                                )
-                                            }
-                                        }
-                                    }
-                                }
-
-                                Spacer(modifier = Modifier.height(10.dp))
-                                HorizontalDivider(color = colors.outline)
-                                Spacer(modifier = Modifier.height(10.dp))
-
-                                val bearingDeg = remember(res.guessLat, res.guessLon, card.lat, card.lon) {
-                                    GeoMath.initialBearingDeg(res.guessLat, res.guessLon, card.lat, card.lon)
-                                }
-                                val compassDir = remember(bearingDeg) { GeoMath.compassDirection(bearingDeg) }
-
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Text(
-                                            text = Scoring.stampLabel(res.score),
-                                            style = MaterialTheme.typography.titleMedium,
-                                            color = if (res.score >= 700) colors.secondary else colors.primary,
-                                        )
-                                        Text(
-                                            text = "Off by ${Scoring.formatDistance(res.distanceKm, useMiles)} · Head $compassDir",
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = colors.onSurfaceVariant,
-                                        )
-                                        Spacer(modifier = Modifier.height(2.dp))
-                                        Text(
-                                            text = "${res.score} / $maxCardScore pts",
-                                            style = MaterialTheme.typography.titleLarge,
-                                            fontWeight = FontWeight.Bold,
-                                            color = colors.onSurface,
-                                        )
-                                    }
-                                    Spacer(modifier = Modifier.width(8.dp))
-                                    CompassDial(
-                                        bearingDeg = bearingDeg,
-                                        size = 58.dp,
-                                    )
-                                }
-
-                                Spacer(modifier = Modifier.height(8.dp))
-                                LinearProgressIndicator(
-                                    progress = { (res.score / maxCardScore.toFloat()).coerceIn(0f, 1f) },
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .height(8.dp)
-                                        .clip(RoundedCornerShape(999.dp)),
-                                    color = when {
-                                        res.score >= 850 -> colors.secondary
-                                        res.score >= 550 -> AmberGold
-                                        else -> colors.primary
-                                    },
-                                    trackColor = colors.surfaceVariant,
+                                RevealedPostcardBackContent(
+                                    card = card,
+                                    result = res,
+                                    mode = mode,
+                                    useMiles = useMiles,
+                                    maxCardScore = maxCardScore,
+                                    isExpertMode = isExpertMode,
+                                    showMiniArcMap = true,
+                                    hotStreakCount = currentHotStreak,
+                                    allCards = allCards,
+                                    fallbackDeck = deck,
+                                    isFavorite = favorites.contains(card.id),
+                                    alreadyRewardedTrivia = answeredTriviaIds.contains(card.id),
+                                    currentPhotoMeta = currentPhotoMeta,
+                                    onToggleFavorite = onToggleFavorite,
+                                    onBonusTriviaCorrect = onBonusTriviaCorrect,
                                 )
-
-                                Spacer(modifier = Modifier.height(12.dp))
-
-                                // Mini arc reveal map
-                                Surface(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .aspectRatio(GeoMath.MAP_ASPECT_RATIO),
-                                    shape = RoundedCornerShape(10.dp),
-                                    border = BorderStroke(1.dp, colors.outline),
-                                ) {
-                                    WorldMapCanvas(
-                                        interactive = false,
-                                        guessPin = LatLon(res.guessLat, res.guessLon),
-                                        targetPin = LatLon(card.lat, card.lon),
-                                    )
-                                }
-
-                                Spacer(modifier = Modifier.height(6.dp))
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                ) {
-                                    Text(
-                                        text = "● Your pin   ● Actual",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = colors.onSurfaceVariant,
-                                    )
-                                    Text(
-                                        text = GeoMath.formatLatLon(card.lat, card.lon),
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = colors.onSurfaceVariant,
-                                    )
-                                }
-
-                                Spacer(modifier = Modifier.height(10.dp))
-                                Text(
-                                    text = card.fact,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = colors.onSurface,
-                                )
-
-                                // Interactive Postcard Secrets Bonus Trivia (+100 Passport pts)
-                                val trivia = remember(card.id, allCards.size) {
-                                    BonusTriviaEngine.generateForCard(card, if (allCards.size >= 4) allCards else deck)
-                                }
-                                var selectedTriviaIdx by remember(card.id) { mutableStateOf<Int?>(null) }
-                                val alreadyRewarded = answeredTriviaIds.contains(card.id)
-
-                                Spacer(modifier = Modifier.height(12.dp))
-                                Surface(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    shape = RoundedCornerShape(12.dp),
-                                    color = colors.background,
-                                    border = BorderStroke(1.dp, AmberGold.copy(alpha = 0.65f)),
-                                ) {
-                                    Column(modifier = Modifier.padding(12.dp)) {
-                                        Row(
-                                            modifier = Modifier.fillMaxWidth(),
-                                            horizontalArrangement = Arrangement.SpaceBetween,
-                                            verticalAlignment = Alignment.CenterVertically,
-                                        ) {
-                                            Text(
-                                                text = "🧠 POSTCARD SECRET BONUS",
-                                                style = MaterialTheme.typography.labelSmall,
-                                                fontWeight = FontWeight.ExtraBold,
-                                                color = AmberGold,
-                                            )
-                                            Text(
-                                                text = if (alreadyRewarded) "Claimed ✓" else "+${trivia.rewardPoints} Passport pts",
-                                                style = MaterialTheme.typography.labelSmall,
-                                                fontWeight = FontWeight.Bold,
-                                                color = if (alreadyRewarded) colors.secondary else colors.primary,
-                                            )
-                                        }
-                                        Spacer(modifier = Modifier.height(6.dp))
-                                        Text(
-                                            text = trivia.prompt,
-                                            style = MaterialTheme.typography.bodySmall,
-                                            fontWeight = FontWeight.SemiBold,
-                                            color = colors.onSurface,
-                                        )
-                                        Spacer(modifier = Modifier.height(8.dp))
-                                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                            trivia.options.forEachIndexed { idx, opt ->
-                                                val isPicked = selectedTriviaIdx == idx
-                                                val isCorrect = idx == trivia.correctIndex
-                                                val revealed = selectedTriviaIdx != null
-                                                val bgColor = when {
-                                                    revealed && isCorrect -> colors.secondary.copy(alpha = 0.18f)
-                                                    revealed && isPicked && !isCorrect -> colors.error.copy(alpha = 0.15f)
-                                                    else -> colors.surface
-                                                }
-                                                val borderColor = when {
-                                                    revealed && isCorrect -> colors.secondary
-                                                    revealed && isPicked && !isCorrect -> colors.error
-                                                    else -> colors.outline
-                                                }
-                                                Surface(
-                                                    modifier = Modifier
-                                                        .fillMaxWidth()
-                                                        .clip(RoundedCornerShape(10.dp))
-                                                        .clickable(enabled = !revealed) {
-                                                            selectedTriviaIdx = idx
-                                                            if (idx == trivia.correctIndex && !alreadyRewarded) {
-                                                                com.xx.wishyouwere.game.AudioEffects.playAchievementSfx()
-                                                                onBonusTriviaCorrect(card.id, trivia.rewardPoints)
-                                                            }
-                                                        },
-                                                    shape = RoundedCornerShape(10.dp),
-                                                    color = bgColor,
-                                                    border = BorderStroke(1.dp, borderColor),
-                                                ) {
-                                                    Text(
-                                                        text = opt,
-                                                        style = MaterialTheme.typography.labelMedium,
-                                                        color = colors.onSurface,
-                                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-                                                    )
-                                                }
-                                            }
-                                        }
-                                    }
-                                }
-
-                                Spacer(modifier = Modifier.height(10.dp))
-                                HorizontalDivider(color = colors.outline.copy(alpha = 0.7f))
-                                Spacer(modifier = Modifier.height(8.dp))
-
-                                // License & Attribution footer
-                                if (mode == PostcardMode.WIKIMEDIA && currentPhotoMeta != null) {
-                                    val meta = currentPhotoMeta!!
-                                    Column(modifier = Modifier.fillMaxWidth()) {
-                                        Text(
-                                            text = "Photo: ${meta.artist}",
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = colors.onSurfaceVariant,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                        )
-                                        Text(
-                                            text = "License: ${meta.license}",
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = colors.onSurfaceVariant,
-                                        )
-                                        if (meta.sourcePageUrl.startsWith("https://")) {
-                                            Spacer(modifier = Modifier.height(4.dp))
-                                            Row(
-                                                modifier = Modifier
-                                                    .clip(RoundedCornerShape(6.dp))
-                                                    .clickable {
-                                                        runCatching {
-                                                            context.startActivity(
-                                                                Intent(Intent.ACTION_VIEW, Uri.parse(meta.sourcePageUrl)),
-                                                            )
-                                                        }
-                                                    }
-                                                    .padding(vertical = 2.dp),
-                                                verticalAlignment = Alignment.CenterVertically,
-                                            ) {
-                                                Text(
-                                                    text = "View on Wikimedia Commons",
-                                                    style = MaterialTheme.typography.labelSmall,
-                                                    color = colors.secondary,
-                                                )
-                                                Spacer(modifier = Modifier.width(4.dp))
-                                                Icon(
-                                                    imageVector = Icons.AutoMirrored.Filled.OpenInNew,
-                                                    contentDescription = "Open source page",
-                                                    tint = colors.secondary,
-                                                    modifier = Modifier.size(12.dp),
-                                                )
-                                            }
-                                        }
-                                    }
-                                } else {
-                                    Text(
-                                        text = card.attribution.ifBlank { "WishYouWere Postcard" },
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = colors.onSurfaceVariant,
-                                    )
-                                }
-                            }
                             }
                         }
                     }
@@ -1237,8 +1017,9 @@ fun PlayScreen(
                 }
             } else {
                 // Next Card / Finish Issue button + Rendered PNG Share Postcard button
-                val outOfFuel = isSurvivalMode && remainingFuelKm <= 0.0
-                val isLast = currentIndex >= deck.lastIndex || outOfFuel
+                val survivalCleared = isSurvivalMode && SurvivalRules.isSurvivalCleared(results.size, deck.size)
+                val outOfFuel = isSurvivalMode && remainingFuelKm <= 0.0 && !survivalCleared
+                val isLast = currentIndex >= deck.lastIndex || outOfFuel || survivalCleared
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -1291,12 +1072,17 @@ fun PlayScreen(
                         shape = RoundedCornerShape(14.dp),
                         contentPadding = PaddingValues(horizontal = 12.dp),
                         colors = ButtonDefaults.buttonColors(
-                            containerColor = if (outOfFuel) StampTerracotta else ForestGreen,
+                            containerColor = when {
+                                survivalCleared -> AmberGold
+                                outOfFuel -> StampTerracotta
+                                else -> ForestGreen
+                            },
                             contentColor = OnAccentLight,
                         ),
                     ) {
                         Text(
                             text = when {
+                                survivalCleared -> "🏆 Claim 40-Card Reward!"
                                 outOfFuel -> "Out of Fuel · Summary"
                                 isLast -> "View Summary"
                                 else -> "Next Postcard"
@@ -1423,5 +1209,29 @@ fun PlayScreen(
                 }
             }
         }
+
+        val celebration = exactPinCelebrationCard
+        CelebrationOverlay(
+            visible = celebration != null,
+            emoji = "🎯",
+            title = "EXACT ${celebration?.second ?: maxCardScore}/$maxCardScore PIN!",
+            subtitle = "Dead-on postmark in ${celebration?.first ?: card.city}",
+            rewardPill = "⭐ +${Scoring.PERFECT_PIN_PASSPORT_BONUS} Passport Bonus Pts",
+            durationMs = 2600,
+            particleCount = 64,
+            onDismiss = { exactPinCelebrationCard = null },
+        )
+
+        val checkpointCard = checkpointCelebrationCard
+        CelebrationOverlay(
+            visible = celebration == null && checkpointCard != null,
+            emoji = "⛽",
+            title = "Checkpoint ${checkpointCard ?: 10} / ${SurvivalRules.SURVIVAL_DECK_SIZE}!",
+            subtitle = "Refuel stop reached on the Survival Gauntlet",
+            rewardPill = "⛽ +${Scoring.formatDistance(SurvivalRules.CHECKPOINT_BONUS_FUEL_KM, useMiles)} Bonus Fuel",
+            durationMs = 2300,
+            particleCount = 48,
+            onDismiss = { checkpointCelebrationCard = null },
+        )
     }
 }

@@ -487,20 +487,48 @@ class GameLogicTest {
     @Test
     fun testSeasonalCollectionsAndPromotedTiersInAssetCatalogs() {
         val json = kotlinx.serialization.json.Json { ignoreUnknownKeys = true }
-        fun readAsset(fileName: String): com.xx.wishyouwere.data.PostcardCatalog {
-            val candidates = listOf(
-                java.io.File("src/main/assets/$fileName"),
-                java.io.File("app/src/main/assets/$fileName"),
-            )
-            val file = candidates.firstOrNull { it.exists() }
-                ?: error("Asset $fileName not found from ${java.io.File(".").absolutePath}")
+        val assetsRoot = listOf(
+            java.io.File("src/main/assets"),
+            java.io.File("app/src/main/assets"),
+        ).firstOrNull { it.isDirectory }
+            ?: error("Assets directory not found from ${java.io.File(".").absolutePath}")
+
+        fun readCatalog(fileName: String): com.xx.wishyouwere.data.PostcardCatalog {
+            val file = java.io.File(assetsRoot, fileName)
+            assertTrue("Asset $fileName not found", file.exists())
             return json.decodeFromString(com.xx.wishyouwere.data.PostcardCatalog.serializer(), file.readText())
         }
 
-        val cartoon = readAsset("postcards.json").cards
-        val wiki = readAsset("postcards_wikimedia.json").cards
-        assertTrue(cartoon.size >= 300)
-        assertTrue(wiki.size >= 100)
+        val cartoon = readCatalog("postcards.json").cards
+        val wiki = readCatalog("postcards_wikimedia.json").cards
+        assertEquals(500, cartoon.size)
+        assertEquals(500, wiki.size)
+
+        val cartoonIds = cartoon.map { it.id }.toSet()
+        val wikiIds = wiki.map { it.id }.toSet()
+        assertEquals("Duplicate IDs found in postcards.json", 500, cartoonIds.size)
+        assertEquals("Duplicate IDs found in postcards_wikimedia.json", 500, wikiIds.size)
+        assertEquals("Cartoon and Wikimedia catalogs should share exact 500 destination IDs", cartoonIds, wikiIds)
+        assertTrue("Expected tn-tunis-01 in both catalogs", "tn-tunis-01" in cartoonIds)
+
+        // Every Cartoon card must have both its card and thumbnail WebP bundled on disk
+        cartoon.forEach { card ->
+            val assetPath = requireNotNull(card.assetPath) { "Missing assetPath for ${card.id}" }
+            val thumbPath = requireNotNull(card.thumbPath) { "Missing thumbPath for ${card.id}" }
+            val cardFile = java.io.File(assetsRoot, assetPath)
+            val thumbFile = java.io.File(assetsRoot, thumbPath)
+            assertTrue("Missing card WebP for ${card.id}: $assetPath", cardFile.exists() && cardFile.length() > 0L)
+            assertTrue("Missing thumb WebP for ${card.id}: $thumbPath", thumbFile.exists() && thumbFile.length() > 0L)
+        }
+
+        // Daily schedule must have 100 unique 5-card issues covering all 500 destinations
+        val scheduleFile = java.io.File(assetsRoot, "daily_schedule.json")
+        assertTrue("daily_schedule.json not found", scheduleFile.exists())
+        val schedule = json.decodeFromString(com.xx.wishyouwere.data.DailySchedule.serializer(), scheduleFile.readText())
+        assertEquals(100, schedule.issues.size)
+        val scheduledIds = schedule.issues.flatMap { it.cardIds }
+        assertEquals(500, scheduledIds.size)
+        assertEquals(cartoonIds, scheduledIds.toSet())
 
         // Every seasonal collection must have plenty of matching destinations in both catalogs
         com.xx.wishyouwere.data.SeasonalCollection.entries.forEach { collection ->
@@ -518,9 +546,8 @@ class GameLogicTest {
             assertEquals("Expected $city to be Tier 1 in postcards.json", 1, cCard!!.difficulty)
 
             val wCard = wiki.firstOrNull { it.city == city }
-            if (wCard != null) {
-                assertEquals("Expected $city to be Tier 1 in postcards_wikimedia.json", 1, wCard.difficulty)
-            }
+            assertNotNull("Expected $city in postcards_wikimedia.json", wCard)
+            assertEquals("Expected $city to be Tier 1 in postcards_wikimedia.json", 1, wCard!!.difficulty)
         }
     }
 
@@ -539,5 +566,268 @@ class GameLogicTest {
             assertTrue(emoji.length <= 16)
         }
     }
+
+    @Test
+    fun testBonusTriviaEngineAcrossAll500CardsNeverSpoilsRegion() {
+        val json = kotlinx.serialization.json.Json { ignoreUnknownKeys = true }
+        val assetsRoot = listOf(
+            java.io.File("src/main/assets"),
+            java.io.File("app/src/main/assets"),
+        ).firstOrNull { it.isDirectory }
+            ?: error("Assets directory not found")
+
+        val cards = json.decodeFromString(
+            com.xx.wishyouwere.data.PostcardCatalog.serializer(),
+            java.io.File(assetsRoot, "postcards.json").readText(),
+        ).cards
+        assertEquals(500, cards.size)
+
+        val categoriesSeen = mutableSetOf<String>()
+        cards.forEach { card ->
+            val q = BonusTriviaEngine.generateForCard(card, cards)
+            assertEquals("Card ${card.id} must have 4 options", 4, q.options.size)
+            assertEquals("Card ${card.id} options must be unique", 4, q.options.toSet().size)
+            assertTrue("Card ${card.id} correctIndex out of range", q.correctIndex in 0..3)
+            assertFalse("Prompt must never ask for region or district: ${q.prompt}", q.prompt.contains("region or district", ignoreCase = true))
+            assertFalse("Prompt must never ask which region: ${q.prompt}", q.prompt.contains("which region", ignoreCase = true))
+            if (card.region.isNotBlank()) {
+                assertNotEquals("Correct answer must not just repeat visible card.region for ${card.id}", card.region, q.options[q.correctIndex])
+            }
+            when {
+                q.prompt.contains("closest to", ignoreCase = true) -> categoriesSeen.add("nearest")
+                q.prompt.contains("same latitude line", ignoreCase = true) -> categoriesSeen.add("same_latitude")
+                q.prompt.contains("which direction do you head", ignoreCase = true) -> categoriesSeen.add("compass")
+                q.prompt.contains("farthest away from", ignoreCase = true) -> categoriesSeen.add("farthest")
+                q.prompt.contains("same continent", ignoreCase = true) -> categoriesSeen.add("continent_neighbor")
+                q.prompt.contains("latitude zone", ignoreCase = true) -> categoriesSeen.add("latitude_zone")
+            }
+        }
+        assertTrue(
+            "Expected all 5 primary geographic question categories across 500 cards, got $categoriesSeen",
+            categoriesSeen.size >= 5,
+        )
+    }
+
+    @Test
+    fun testRadarWrappedCentersAcrossAntimeridianEdges() {
+        // Interior radar: no wrapping needed
+        val interior = com.xx.wishyouwere.ui.components.computeRadarWrappedCentersX(
+            centerX = 500f,
+            rx = 80f,
+            mapLeft = 0f,
+            mapWidth = 1000f,
+        )
+        assertEquals(listOf(500f), interior)
+
+        // East edge overflow (+180°): should draw original right-edge center AND wrapped left-edge center
+        val eastEdge = com.xx.wishyouwere.ui.components.computeRadarWrappedCentersX(
+            centerX = 960f,
+            rx = 80f,
+            mapLeft = 0f,
+            mapWidth = 1000f,
+        )
+        assertEquals(2, eastEdge.size)
+        assertEquals(960f, eastEdge[0], 0.001f)
+        assertEquals(-40f, eastEdge[1], 0.001f)
+
+        // West edge overflow (-180°): should draw original left-edge center AND wrapped right-edge center
+        val westEdge = com.xx.wishyouwere.ui.components.computeRadarWrappedCentersX(
+            centerX = 40f,
+            rx = 80f,
+            mapLeft = 0f,
+            mapWidth = 1000f,
+        )
+        assertEquals(2, westEdge.size)
+        assertEquals(40f, westEdge[0], 0.001f)
+        assertEquals(1040f, westEdge[1], 0.001f)
+
+        // Respects non-zero mapLeft offset
+        val offsetWest = com.xx.wishyouwere.ui.components.computeRadarWrappedCentersX(
+            centerX = 140f,
+            rx = 80f,
+            mapLeft = 100f,
+            mapWidth = 1000f,
+        )
+        assertEquals(2, offsetWest.size)
+        assertEquals(140f, offsetWest[0], 0.001f)
+        assertEquals(1140f, offsetWest[1], 0.001f)
+    }
+
+    @Test
+    fun testExactPinDetectionAndPassportBonus() {
+        assertTrue(Scoring.isExactPin(1000, isExpertMode = false))
+        assertFalse(Scoring.isExactPin(999, isExpertMode = false))
+        assertFalse(Scoring.isExactPin(925, isExpertMode = false))
+        assertFalse(Scoring.isExactPin(1000, isExpertMode = true))
+        assertTrue(Scoring.isExactPin(1200, isExpertMode = true))
+        assertEquals(50, Scoring.PERFECT_PIN_PASSPORT_BONUS)
+    }
+
+    @Test
+    fun testSurvival40CardVictoryRulesAndShareText() {
+        assertEquals(40, SurvivalRules.SURVIVAL_DECK_SIZE)
+        assertEquals(1000, SurvivalRules.SURVIVAL_COMPLETE_BONUS_POINTS)
+        assertEquals(2, SurvivalRules.SURVIVAL_COMPLETE_FREEZE_REWARD)
+        assertTrue(SurvivalRules.isSurvivalCleared(stampedCount = 40, deckSize = 40))
+        assertFalse(SurvivalRules.isSurvivalCleared(stampedCount = 39, deckSize = 40))
+        assertFalse(SurvivalRules.isSurvivalCleared(stampedCount = 10, deckSize = 10))
+
+        val sample = listOf(
+            com.xx.wishyouwere.data.CardGuessResult(
+                cardId = "fr-paris-01",
+                guessLat = 48.8,
+                guessLon = 2.3,
+                distanceKm = 5.0,
+                score = 1000,
+                modeKey = "cartoon",
+            ),
+        )
+        val victoryShare = Scoring.buildShareText(
+            issueNumber = null,
+            mode = com.xx.wishyouwere.data.PostcardMode.CARTOON,
+            results = sample,
+            useMiles = false,
+            deckTitle = "Survival · Balanced",
+            totalCards = 40,
+            isSurvivalCleared = true,
+        )
+        assertTrue(victoryShare.contains("40/40 Survival Gauntlet Conquered!"))
+    }
+
+    @Test
+    fun testGreatCircleAntimeridianEdgeInterpolation() {
+        // Tokyo -> San Francisco crosses +180° -> -180°
+        val eastbound = GeoMath.greatCircleSegments(35.6762, 139.6503, 37.7749, -122.4194, steps = 40)
+        assertEquals("Trans-Pacific arc should split cleanly into 2 segments", 2, eastbound.size)
+        val exitPt = eastbound[0].last()
+        val enterPt = eastbound[1].first()
+        assertEquals("Outgoing eastbound segment must terminate exactly on right map edge", 1.0f, exitPt.first, 0.0001f)
+        assertEquals("Incoming eastbound segment must begin exactly on left map edge", 0.0f, enterPt.first, 0.0001f)
+        assertEquals("Antimeridian edge crossing must match latitude (y)", exitPt.second, enterPt.second, 0.0001f)
+
+        // Reverse direction: San Francisco -> Tokyo crosses -180° -> +180°
+        val westbound = GeoMath.greatCircleSegments(37.7749, -122.4194, 35.6762, 139.6503, steps = 40)
+        assertEquals(2, westbound.size)
+        assertEquals(0.0f, westbound[0].last().first, 0.0001f)
+        assertEquals(1.0f, westbound[1].first().first, 0.0001f)
+        assertEquals(westbound[0].last().second, westbound[1].first().second, 0.0001f)
+
+        // Non-crossing short arc remains a single continuous segment
+        val europe = GeoMath.greatCircleSegments(48.8566, 2.3522, 41.9028, 12.4964, steps = 24)
+        assertEquals(1, europe.size)
+        assertEquals(25, europe[0].size)
+    }
+
+    @Test
+    fun testNudgeLatLonClampingAndAntimeridianWrap() {
+        val wrappedEast = com.xx.wishyouwere.ui.components.nudgeLatLon(LatLon(10.0, 179.8), dLat = 0.0, dLon = 0.5)
+        assertEquals(10.0, wrappedEast.lat, 0.0001)
+        assertEquals(-179.7, wrappedEast.lon, 0.001)
+
+        val wrappedWest = com.xx.wishyouwere.ui.components.nudgeLatLon(LatLon(-15.0, -179.8), dLat = 0.0, dLon = -0.5)
+        assertEquals(-15.0, wrappedWest.lat, 0.0001)
+        assertEquals(179.7, wrappedWest.lon, 0.001)
+
+        val clampedNorth = com.xx.wishyouwere.ui.components.nudgeLatLon(LatLon(GeoMath.LAT_MAX - 0.1, 0.0), dLat = 5.0, dLon = 0.0)
+        assertEquals(GeoMath.LAT_MAX, clampedNorth.lat, 0.0001)
+
+        val clampedSouth = com.xx.wishyouwere.ui.components.nudgeLatLon(LatLon(GeoMath.LAT_MIN + 0.1, 0.0), dLat = -5.0, dLon = 0.0)
+        assertEquals(GeoMath.LAT_MIN, clampedSouth.lat, 0.0001)
+    }
+
+    @Test
+    fun testProceduralVintageAudioSynthesis() {
+        val cues = listOf(
+            "pinDrop" to AudioEffects.synthesizePinDropPcm(),
+            "cardFlip" to AudioEffects.synthesizeCardFlipPcm(),
+            "postmarkStamp" to AudioEffects.synthesizePostmarkStampPcm(),
+            "hintReveal" to AudioEffects.synthesizeHintRevealPcm(),
+            "fuelWarning" to AudioEffects.synthesizeFuelWarningPcm(),
+            "achievement" to AudioEffects.synthesizeAchievementPcm(),
+            "hotStreak" to AudioEffects.synthesizeHotStreakPcm(),
+            "checkpointRefuel" to AudioEffects.synthesizeCheckpointRefuelPcm(),
+            "perfectPinFanfare" to AudioEffects.synthesizePerfectPinFanfarePcm(),
+            "survivalVictoryFanfare" to AudioEffects.synthesizeSurvivalVictoryFanfarePcm(),
+        )
+        cues.forEach { (name, pcm) ->
+            assertTrue("Expected non-empty PCM buffer for $name", pcm.size >= 500)
+            val peak = pcm.maxOf { kotlin.math.abs(it.toInt()) }
+            assertTrue("Expected audible non-zero peak for $name, got $peak", peak > 500)
+        }
+    }
+
+    @Test
+    fun testHotStreakCalculationAndSurvivalCheckpoints() {
+        fun res(score: Int) = com.xx.wishyouwere.data.CardGuessResult(
+            cardId = "id-$score",
+            guessLat = 0.0,
+            guessLon = 0.0,
+            distanceKm = 50.0,
+            score = score,
+            modeKey = "cartoon",
+        )
+
+        assertEquals(0, Scoring.computeTrailingHotStreak(emptyList()))
+        assertEquals(0, Scoring.computeTrailingHotStreak(listOf(res(900), res(920), res(849))))
+        assertEquals(3, Scoring.computeTrailingHotStreak(listOf(res(900), res(600), res(850), res(910), res(1000))))
+        assertEquals(4, Scoring.computeTrailingHotStreak(listOf(res(880), res(900), res(950), res(1000))))
+
+        assertEquals(0.0, SurvivalRules.checkpointBonusFuelKm(9), 0.001)
+        assertEquals(1_000.0, SurvivalRules.checkpointBonusFuelKm(10), 0.001)
+        assertEquals(0.0, SurvivalRules.checkpointBonusFuelKm(11), 0.001)
+        assertEquals(1_000.0, SurvivalRules.checkpointBonusFuelKm(20), 0.001)
+        assertEquals(1_000.0, SurvivalRules.checkpointBonusFuelKm(30), 0.001)
+        assertEquals(0.0, SurvivalRules.checkpointBonusFuelKm(40), 0.001)
+
+        // SavedSurvivalSession serialization round-trip
+        val json = kotlinx.serialization.json.Json { ignoreUnknownKeys = true }
+        val saved = SavedSurvivalSession(
+            modeKey = "cartoon",
+            deckIds = listOf("jp-tokyo-01", "fr-paris-01", "it-rome-01"),
+            currentIndex = 1,
+            results = listOf(res(940)),
+            remainingFuelKm = 13_450.5,
+            title = "Survival · Balanced",
+            savedDateIso = "2027-01-01",
+        )
+        val encoded = json.encodeToString(SavedSurvivalSession.serializer(), saved)
+        val decoded = json.decodeFromString(SavedSurvivalSession.serializer(), encoded)
+        assertEquals(saved, decoded)
+    }
+
+    @Test
+    fun testContinentAndCountryMasteryHelpers() {
+        assertEquals("Uncharted", com.xx.wishyouwere.ui.continentMasteryTier(0f).second)
+        assertEquals("Explorer", com.xx.wishyouwere.ui.continentMasteryTier(0.05f).second)
+        assertEquals("Bronze", com.xx.wishyouwere.ui.continentMasteryTier(0.15f).second)
+        assertEquals("Silver", com.xx.wishyouwere.ui.continentMasteryTier(0.45f).second)
+        assertEquals("Gold", com.xx.wishyouwere.ui.continentMasteryTier(0.75f).second)
+        assertEquals("Master", com.xx.wishyouwere.ui.continentMasteryTier(1.0f).second)
+
+        val cards = listOf(
+            com.xx.wishyouwere.data.PostcardEntry("jp-1", city = "Tokyo", country = "Japan", iso2 = "JP", lat = 35.6, lon = 139.6, continent = "Asia"),
+            com.xx.wishyouwere.data.PostcardEntry("jp-2", city = "Kyoto", country = "Japan", iso2 = "JP", lat = 35.0, lon = 135.7, continent = "Asia"),
+            com.xx.wishyouwere.data.PostcardEntry("fr-1", city = "Paris", country = "France", iso2 = "FR", lat = 48.8, lon = 2.3, continent = "Europe"),
+            com.xx.wishyouwere.data.PostcardEntry("fr-2", city = "Lyon", country = "France", iso2 = "FR", lat = 45.7, lon = 4.8, continent = "Europe"),
+            com.xx.wishyouwere.data.PostcardEntry("is-1", city = "Reykjavík", country = "Iceland", iso2 = "IS", lat = 64.1, lon = -21.9, continent = "Europe"),
+        )
+        val records = mapOf(
+            "jp-1" to com.xx.wishyouwere.data.AlbumRecord("jp-1", "cartoon", bestScore = 900, bestDistanceKm = 40.0, lastPlayedDate = "2027-01-01"),
+            "jp-2" to com.xx.wishyouwere.data.AlbumRecord("jp-2", "cartoon", bestScore = 1000, bestDistanceKm = 5.0, lastPlayedDate = "2027-01-01"),
+            "fr-1" to com.xx.wishyouwere.data.AlbumRecord("fr-1", "cartoon", bestScore = 800, bestDistanceKm = 210.0, lastPlayedDate = "2027-01-01"),
+        )
+
+        val mastery = com.xx.wishyouwere.ui.computeCountryMastery(cards, records)
+        assertEquals(2, mastery.size) // Iceland unstamped -> omitted
+        // Completed country (Japan 2/2) sorts ahead of partial country (France 1/2)
+        assertEquals("Japan", mastery[0].country)
+        assertTrue(mastery[0].isComplete)
+        assertEquals(950, mastery[0].avgScore)
+        assertEquals("France", mastery[1].country)
+        assertFalse(mastery[1].isComplete)
+        assertEquals(1, mastery[1].stampedCount)
+        assertEquals(2, mastery[1].totalCount)
+    }
 }
+
 

@@ -128,6 +128,7 @@ fun HomeScreen(
     bonusTriviaPoints: Int = 0,
     survivalBestCards: Int = 0,
     survivalBestScore: Int = 0,
+    savedSurvivalSession: com.xx.wishyouwere.game.SavedSurvivalSession? = null,
     weeklyTourneyNumber: Int = 1,
     weeklyBestScore: Int = 0,
     customPostcardsCount: Int = 0,
@@ -152,6 +153,7 @@ fun HomeScreen(
     onPlaySeasonalCollection: (SeasonalCollection) -> Unit = {},
     onPlayJourney: (JourneyExpedition) -> Unit = {},
     onPlaySurvival: () -> Unit = {},
+    onResumeSurvival: () -> Unit = {},
     onPlayWeeklyTournament: () -> Unit = {},
     onOpenWeeklyLeaderboard: () -> Unit = {},
     onOpenCustomCreator: () -> Unit = {},
@@ -501,9 +503,12 @@ fun HomeScreen(
                         ExpeditionsAndModesSection(
                             survivalBestCards = survivalBestCards,
                             survivalBestScore = survivalBestScore,
+                            savedSurvivalSession = savedSurvivalSession,
+                            useMiles = useMiles,
                             weeklyTourneyNumber = weeklyTourneyNumber,
                             weeklyBestScore = weeklyBestScore,
                             onPlaySurvival = onPlaySurvival,
+                            onResumeSurvival = onResumeSurvival,
                             onPlayWeeklyTournament = onPlayWeeklyTournament,
                             onOpenWeeklyLeaderboard = onOpenWeeklyLeaderboard,
                             onPlayJourney = onPlayJourney,
@@ -580,9 +585,12 @@ fun HomeScreen(
                 ExpeditionsAndModesSection(
                     survivalBestCards = survivalBestCards,
                     survivalBestScore = survivalBestScore,
+                    savedSurvivalSession = savedSurvivalSession,
+                    useMiles = useMiles,
                     weeklyTourneyNumber = weeklyTourneyNumber,
                     weeklyBestScore = weeklyBestScore,
                     onPlaySurvival = onPlaySurvival,
+                    onResumeSurvival = onResumeSurvival,
                     onPlayWeeklyTournament = onPlayWeeklyTournament,
                     onOpenWeeklyLeaderboard = onOpenWeeklyLeaderboard,
                     onPlayJourney = onPlayJourney,
@@ -646,7 +654,7 @@ fun HomeScreen(
 
             Text(
                 text = if (selectedMode == PostcardMode.CARTOON) {
-                    "Cartoon mode runs 100% offline with 350 bundled vintage poster illustrations and a Natural Earth atlas."
+                    "Cartoon mode runs 100% offline with 500 bundled vintage poster illustrations and a Natural Earth atlas."
                 } else {
                     "Real Photos mode fetches Creative Commons & Public Domain landmark images from Wikimedia Commons."
                 },
@@ -776,9 +784,9 @@ fun HomeScreen(
                                 style = MaterialTheme.typography.bodySmall,
                                 color = colors.onSurfaceVariant,
                             )
-                            if (authError != null) {
+                            authError?.let { err ->
                                 Text(
-                                    text = authError!!,
+                                    text = err,
                                     style = MaterialTheme.typography.bodySmall,
                                     color = colors.error,
                                 )
@@ -1409,9 +1417,12 @@ private fun SeasonalCollectionsSection(
 private fun ExpeditionsAndModesSection(
     survivalBestCards: Int,
     survivalBestScore: Int,
+    savedSurvivalSession: com.xx.wishyouwere.game.SavedSurvivalSession?,
+    useMiles: Boolean,
     weeklyTourneyNumber: Int,
     weeklyBestScore: Int,
     onPlaySurvival: () -> Unit,
+    onResumeSurvival: () -> Unit,
     onPlayWeeklyTournament: () -> Unit,
     onOpenWeeklyLeaderboard: () -> Unit,
     onPlayJourney: (JourneyExpedition) -> Unit,
@@ -1545,6 +1556,34 @@ private fun ExpeditionsAndModesSection(
                             overflow = TextOverflow.Ellipsis,
                         )
                     }
+                }
+            }
+
+            if (savedSurvivalSession != null) {
+                Spacer(modifier = Modifier.height(10.dp))
+                Button(
+                    onClick = onResumeSurvival,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp)
+                        .height(48.dp)
+                        .testTag("resume_survival_button"),
+                    shape = RoundedCornerShape(12.dp),
+                    contentPadding = PaddingValues(horizontal = 12.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = AmberGold,
+                        contentColor = OnAccentLight,
+                    ),
+                ) {
+                    Icon(Icons.Filled.LocalGasStation, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = "Resume Survival · ${savedSurvivalSession.results.size}/${savedSurvivalSession.deckIds.size} · ${Scoring.formatDistance(savedSurvivalSession.remainingFuelKm, useMiles)} left",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.ExtraBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
                 }
             }
 

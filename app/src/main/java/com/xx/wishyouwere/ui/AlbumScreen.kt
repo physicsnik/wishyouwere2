@@ -119,6 +119,48 @@ private enum class AlbumSort(val label: String) {
     UNSTAMPED_FIRST("Unstamped"),
 }
 
+data class CountryMasterySummary(
+    val country: String,
+    val iso2: String,
+    val stampedCount: Int,
+    val totalCount: Int,
+    val avgScore: Int,
+) {
+    val isComplete: Boolean get() = totalCount > 0 && stampedCount >= totalCount
+}
+
+fun continentMasteryTier(pct: Float): Pair<String, String> = when {
+    pct >= 1.0f -> "💎" to "Master"
+    pct >= 0.70f -> "🥇" to "Gold"
+    pct >= 0.40f -> "🥈" to "Silver"
+    pct >= 0.15f -> "🥉" to "Bronze"
+    pct > 0f -> "🧭" to "Explorer"
+    else -> "🗺️" to "Uncharted"
+}
+
+fun computeCountryMastery(
+    allCards: List<PostcardEntry>,
+    records: Map<String, AlbumRecord>,
+): List<CountryMasterySummary> = allCards
+    .groupBy { it.country }
+    .mapNotNull { (country, group) ->
+        val stampedScores = group.mapNotNull { records[it.id]?.bestScore }
+        if (stampedScores.isEmpty()) return@mapNotNull null
+        CountryMasterySummary(
+            country = country,
+            iso2 = group.first().iso2,
+            stampedCount = stampedScores.size,
+            totalCount = group.size,
+            avgScore = stampedScores.average().toInt(),
+        )
+    }
+    .sortedWith(
+        compareByDescending<CountryMasterySummary> { it.isComplete }
+            .thenByDescending { it.stampedCount.toFloat() / it.totalCount.coerceAtLeast(1) }
+            .thenByDescending { it.stampedCount }
+            .thenBy { it.country },
+    )
+
 @Composable
 fun AlbumScreen(
     selectedMode: PostcardMode,
@@ -141,6 +183,8 @@ fun AlbumScreen(
     var inspectedCard by remember { mutableStateOf<PostcardEntry?>(null) }
     var activeTab by remember { mutableStateOf(AlbumTab.PASSPORT) }
     var selectedContinent by remember { mutableStateOf("All") }
+    var atlasRegionFilter by remember { mutableStateOf("All") }
+    var selectedAtlasCard by remember { mutableStateOf<PostcardEntry?>(null) }
     var searchQuery by remember { mutableStateOf("") }
     var sortMode by remember { mutableStateOf(AlbumSort.STAMPED_FIRST) }
 
@@ -171,6 +215,10 @@ fun AlbumScreen(
 
     val countriesCount = remember(stampedCards) {
         stampedCards.map { it.country }.toSet().size
+    }
+
+    val countryMastery = remember(cards, records) {
+        computeCountryMastery(cards, records)
     }
 
     val avgAccuracy = remember(records) {
@@ -415,7 +463,7 @@ fun AlbumScreen(
                     }
                 }
 
-                // 2. Interactive Stamped World Footprint Map (color-coded by best score)
+                // 2. Interactive Stamped World Footprint Map (color-coded by best score + continent filter + pin preview)
                 Column {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -423,7 +471,7 @@ fun AlbumScreen(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text(
-                            text = "WORLD FOOTPRINT MAP",
+                            text = "INTERACTIVE PASSPORT ATLAS",
                             style = MaterialTheme.typography.labelSmall,
                             color = colors.onSurfaceVariant,
                             fontWeight = FontWeight.Bold,
@@ -437,6 +485,50 @@ fun AlbumScreen(
                         )
                     }
                     Spacer(modifier = Modifier.height(6.dp))
+                    val atlasRegions = remember { listOf("All", "Europe", "Asia", "Americas", "Africa", "Oceania") }
+                    LazyRow(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        items(atlasRegions) { region ->
+                            val isSelected = atlasRegionFilter == region
+                            val regionCount = remember(stampedCards, region) {
+                                stampedCards.count { PostcardRepository.matchesRegion(it.continent, region) }
+                            }
+                            Surface(
+                                onClick = {
+                                    atlasRegionFilter = region
+                                    if (selectedAtlasCard != null &&
+                                        !PostcardRepository.matchesRegion(selectedAtlasCard!!.continent, region)
+                                    ) {
+                                        selectedAtlasCard = null
+                                    }
+                                },
+                                modifier = Modifier
+                                    .minimumInteractiveComponentSize()
+                                    .testTag("atlas_filter_${region.lowercase()}"),
+                                shape = RoundedCornerShape(999.dp),
+                                color = if (isSelected) colors.primary else colors.surface,
+                                border = BorderStroke(
+                                    1.dp,
+                                    if (isSelected) colors.primary else colors.outline,
+                                ),
+                            ) {
+                                Text(
+                                    text = "$region ($regionCount)",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                    color = if (isSelected) colors.onPrimary else colors.onSurface,
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                                    maxLines = 1,
+                                )
+                            }
+                        }
+                    }
+                    Spacer(modifier = Modifier.height(8.dp))
+                    val filteredAtlasCards = remember(stampedCards, atlasRegionFilter) {
+                        stampedCards.filter { PostcardRepository.matchesRegion(it.continent, atlasRegionFilter) }
+                    }
                     Surface(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -445,8 +537,8 @@ fun AlbumScreen(
                         border = BorderStroke(1.dp, colors.outline),
                         shadowElevation = 3.dp,
                     ) {
-                        val coloredPins = remember(stampedCards, records) {
-                            stampedCards.map { card ->
+                        val coloredPins = remember(filteredAtlasCards, records) {
+                            filteredAtlasCards.map { card ->
                                 val score = records[card.id]?.bestScore ?: 0
                                 ColoredMapPin(
                                     id = card.id,
@@ -460,7 +552,7 @@ fun AlbumScreen(
                             fitWorldInitially = true,
                             coloredStampedPins = coloredPins,
                             onStampedPinTap = { tappedId ->
-                                inspectedCard = cards.firstOrNull { it.id == tappedId }
+                                selectedAtlasCard = cards.firstOrNull { it.id == tappedId }
                             },
                         )
                     }
@@ -470,12 +562,85 @@ fun AlbumScreen(
                         horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        val bullseyes = remember(records) { records.values.count { it.bestScore >= 900 } }
-                        val closeOnes = remember(records) { records.values.count { it.bestScore in 650..899 } }
-                        val farOnes = remember(records) { records.values.count { it.bestScore < 650 } }
+                        val filteredRecords = remember(filteredAtlasCards, records) {
+                            filteredAtlasCards.mapNotNull { records[it.id] }
+                        }
+                        val bullseyes = remember(filteredRecords) { filteredRecords.count { it.bestScore >= 900 } }
+                        val closeOnes = remember(filteredRecords) { filteredRecords.count { it.bestScore in 650..899 } }
+                        val farOnes = remember(filteredRecords) { filteredRecords.count { it.bestScore < 650 } }
                         FootprintLegendChip(ForestGreen, "900+ ($bullseyes)")
                         FootprintLegendChip(AmberGold, "650+ ($closeOnes)")
                         FootprintLegendChip(StampTerracotta, "<650 ($farOnes)")
+                    }
+
+                    // Selected Atlas Pin Quick-Preview Card
+                    selectedAtlasCard?.let { picked ->
+                        val pickedRec = records[picked.id]
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Surface(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("atlas_pin_preview_card"),
+                            shape = RoundedCornerShape(14.dp),
+                            color = colors.surface,
+                            border = BorderStroke(1.2.dp, AmberGold),
+                            shadowElevation = 2.dp,
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = "${picked.city}, ${picked.country}",
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        color = colors.onSurface,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                    Text(
+                                        text = if (pickedRec != null) {
+                                            "Best ${pickedRec.bestScore} pts · ${Scoring.formatDistance(pickedRec.bestDistanceKm, useMiles)} · ${picked.continent}"
+                                        } else {
+                                            picked.continent
+                                        },
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = colors.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                                Button(
+                                    onClick = { inspectedCard = picked },
+                                    modifier = Modifier
+                                        .heightIn(min = 48.dp)
+                                        .testTag("atlas_preview_open_button"),
+                                    shape = RoundedCornerShape(10.dp),
+                                    contentPadding = PaddingValues(horizontal = 12.dp),
+                                    colors = ButtonDefaults.buttonColors(
+                                        containerColor = colors.primary,
+                                        contentColor = colors.onPrimary,
+                                    ),
+                                ) {
+                                    Text(
+                                        text = "Open",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = FontWeight.Bold,
+                                    )
+                                }
+                                IconButton(
+                                    onClick = { selectedAtlasCard = null },
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Filled.Close,
+                                        contentDescription = "Dismiss pin preview",
+                                        tint = colors.onSurfaceVariant,
+                                    )
+                                }
+                            }
+                        }
                     }
                 }
 
@@ -583,9 +748,16 @@ fun AlbumScreen(
                     }
                 }
 
-                // 3. Continental Regions Mastery Grid
+                // 3. Continental Regions Mastery Grid (with Mastery Tier Seals & Avg Accuracy)
                 Column {
-                    Text("CONTINENTAL MASTERY", style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant, fontWeight = FontWeight.Bold, letterSpacing = 0.8.sp)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text("CONTINENTAL MASTERY", style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant, fontWeight = FontWeight.Bold, letterSpacing = 0.8.sp)
+                        Text("Tap region to browse", style = MaterialTheme.typography.labelSmall, color = colors.secondary)
+                    }
                     Spacer(modifier = Modifier.height(8.dp))
                     val continents = listOf("Europe", "Asia", "Americas", "Africa", "Oceania")
                     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -593,13 +765,29 @@ fun AlbumScreen(
                             val contCards = cards.filter { PostcardRepository.matchesRegion(it.continent, cont) }
                             val contStamped = contCards.filter { records.containsKey(it.id) }
                             val contCountries = contStamped.map { it.country }.toSet().size
+                            val contTotalCountries = contCards.map { it.country }.toSet().size
                             val pct = if (contCards.isEmpty()) 0f else contStamped.size.toFloat() / contCards.size.toFloat()
+                            val contAvgScore = remember(contStamped, records) {
+                                val scores = contStamped.mapNotNull { records[it.id]?.bestScore }
+                                if (scores.isEmpty()) null else scores.average().toInt()
+                            }
+                            val (tierEmoji, tierLabel) = continentMasteryTier(pct)
 
                             Surface(
-                                modifier = Modifier.fillMaxWidth(),
+                                onClick = {
+                                    selectedContinent = cont
+                                    searchQuery = ""
+                                    activeTab = AlbumTab.POSTCARDS
+                                },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("continent_mastery_${cont.lowercase()}"),
                                 shape = RoundedCornerShape(14.dp),
                                 color = colors.surface,
-                                border = BorderStroke(1.dp, colors.outline),
+                                border = BorderStroke(
+                                    1.dp,
+                                    if (pct >= 0.70f) AmberGold else colors.outline,
+                                ),
                             ) {
                                 Row(
                                     modifier = Modifier.padding(14.dp),
@@ -607,21 +795,44 @@ fun AlbumScreen(
                                     horizontalArrangement = Arrangement.SpaceBetween,
                                 ) {
                                     Column(modifier = Modifier.weight(1f)) {
-                                        Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                        ) {
                                             Text(cont, style = MaterialTheme.typography.titleMedium, color = colors.onSurface, fontWeight = FontWeight.Bold)
-                                            Spacer(modifier = Modifier.width(8.dp))
-                                            Text("${contStamped.size} / ${contCards.size} (${(pct * 100).toInt()}%)", style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+                                            Surface(
+                                                shape = RoundedCornerShape(999.dp),
+                                                color = if (pct >= 0.40f) AmberGold.copy(alpha = 0.2f) else colors.surfaceVariant,
+                                            ) {
+                                                Text(
+                                                    text = "$tierEmoji $tierLabel",
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    fontWeight = FontWeight.Bold,
+                                                    color = if (pct >= 0.40f) colors.onSurface else colors.onSurfaceVariant,
+                                                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
+                                                    maxLines = 1,
+                                                )
+                                            }
                                         }
                                         Spacer(modifier = Modifier.height(4.dp))
-                                        Text("$contCountries countries visited", style = MaterialTheme.typography.labelSmall, color = colors.secondary)
+                                        Text(
+                                            text = buildString {
+                                                append("${contStamped.size}/${contCards.size} (${(pct * 100).toInt()}%)")
+                                                append(" · $contCountries/$contTotalCountries nations")
+                                                if (contAvgScore != null) append(" · Avg $contAvgScore")
+                                            },
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = colors.secondary,
+                                            maxLines = 2,
+                                        )
                                         Spacer(modifier = Modifier.height(6.dp))
                                         LinearProgressIndicator(
                                             progress = { pct },
                                             modifier = Modifier
-                                                .fillMaxWidth(0.9f)
+                                                .fillMaxWidth(0.92f)
                                                 .height(5.dp)
                                                 .clip(RoundedCornerShape(999.dp)),
-                                            color = colors.secondary,
+                                            color = if (pct >= 0.70f) AmberGold else colors.secondary,
                                             trackColor = colors.surfaceVariant,
                                         )
                                     }
@@ -640,6 +851,85 @@ fun AlbumScreen(
                                             Spacer(modifier = Modifier.width(4.dp))
                                             Text("Practice", style = MaterialTheme.typography.labelSmall, color = colors.secondary, maxLines = 1)
                                         }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // 3b. Country Mastery Seals Strip
+                if (countryMastery.isNotEmpty()) {
+                    val completedCountriesCount = remember(countryMastery) { countryMastery.count { it.isComplete } }
+                    Column {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                text = "COUNTRY MASTERY SEALS",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = colors.onSurfaceVariant,
+                                fontWeight = FontWeight.Bold,
+                                letterSpacing = 0.8.sp,
+                            )
+                            Text(
+                                text = "$completedCountriesCount sealed · ${countryMastery.size} visited",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = ForestGreen,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                        }
+                        Spacer(modifier = Modifier.height(8.dp))
+                        LazyRow(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            items(countryMastery.take(18), key = { it.country }) { summary ->
+                                Surface(
+                                    onClick = {
+                                        selectedContinent = "All"
+                                        searchQuery = summary.country
+                                        activeTab = AlbumTab.POSTCARDS
+                                    },
+                                    modifier = Modifier
+                                        .heightIn(min = 56.dp)
+                                        .testTag("country_seal_${summary.iso2.lowercase()}"),
+                                    shape = RoundedCornerShape(12.dp),
+                                    color = if (summary.isComplete) ForestGreen.copy(alpha = 0.14f) else colors.surface,
+                                    border = BorderStroke(
+                                        1.dp,
+                                        if (summary.isComplete) ForestGreen else colors.outline,
+                                    ),
+                                ) {
+                                    Column(
+                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                                        verticalArrangement = Arrangement.Center,
+                                    ) {
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                        ) {
+                                            Text(
+                                                text = if (summary.isComplete) "🏅 ${summary.country}" else summary.country,
+                                                style = MaterialTheme.typography.labelMedium,
+                                                fontWeight = FontWeight.Bold,
+                                                color = if (summary.isComplete) ForestGreen else colors.onSurface,
+                                                maxLines = 1,
+                                            )
+                                        }
+                                        Spacer(modifier = Modifier.height(2.dp))
+                                        Text(
+                                            text = if (summary.isComplete) {
+                                                "${summary.stampedCount}/${summary.totalCount} SEALED · Avg ${summary.avgScore}"
+                                            } else {
+                                                "${summary.stampedCount}/${summary.totalCount} · Avg ${summary.avgScore}"
+                                            },
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = colors.onSurfaceVariant,
+                                            maxLines = 1,
+                                        )
                                     }
                                 }
                             }

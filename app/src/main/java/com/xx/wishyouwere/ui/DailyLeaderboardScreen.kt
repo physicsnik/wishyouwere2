@@ -163,6 +163,7 @@ fun DailyLeaderboardScreen(
             }
 
             errorMsg != null -> {
+                val errText = errorMsg.orEmpty()
                 Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     Surface(
                         shape = RoundedCornerShape(16.dp),
@@ -170,7 +171,7 @@ fun DailyLeaderboardScreen(
                         border = BorderStroke(1.dp, colors.outline),
                     ) {
                         Text(
-                            text = errorMsg!!,
+                            text = errText,
                             style = MaterialTheme.typography.bodyMedium,
                             color = colors.error,
                             textAlign = TextAlign.Center,

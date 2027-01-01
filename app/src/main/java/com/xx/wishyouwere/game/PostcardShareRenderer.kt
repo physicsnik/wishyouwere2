@@ -290,7 +290,7 @@ object PostcardShareRenderer {
 
         // Fact snippet
         val factY = if (score != null && distanceKm != null) 1114f else 1026f
-        val factText = card.fact.ifBlank { card.hint.ifBlank { "Explore 350+ vintage postcards on the world atlas." } }
+        val factText = card.fact.ifBlank { card.hint.ifBlank { "Explore 500 vintage postcards on the world atlas." } }
         val factPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
             color = muted
             textSize = 26f

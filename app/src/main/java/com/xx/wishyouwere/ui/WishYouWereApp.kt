@@ -59,6 +59,7 @@ import com.xx.wishyouwere.data.RoomStatus
 import com.xx.wishyouwere.data.WikimediaPhotoRepository
 import com.xx.wishyouwere.game.DeepLinkAction
 import com.xx.wishyouwere.game.DeepLinkRouter
+import com.xx.wishyouwere.game.SurvivalRules
 import com.xx.wishyouwere.game.WeeklyTournament
 import com.xx.wishyouwere.notifications.DailyReminderScheduler
 import com.xx.wishyouwere.ui.components.AdMobBanner
@@ -84,6 +85,7 @@ internal sealed class Screen {
         val isExpertMode: Boolean = false,
         val isJourneyMode: Boolean = false,
         val isSurvivalMode: Boolean = false,
+        val initialFuelKm: Double = SurvivalRules.INITIAL_FUEL_KM,
         val isWeeklyTournament: Boolean = false,
         val challengeSeedCode: String? = null,
         val onlineRoomCode: String? = null,
@@ -98,6 +100,9 @@ internal sealed class Screen {
         val isJourneyMode: Boolean = false,
         val isSurvivalMode: Boolean = false,
         val isNewSurvivalRecord: Boolean = false,
+        val isSurvivalCleared: Boolean = false,
+        val survivalBonusPointsAwarded: Int = 0,
+        val survivalFreezesAwarded: Int = 0,
         val isWeeklyTournament: Boolean = false,
         val challengeSeedCode: String? = null,
         val milestoneBannerText: String? = null,
@@ -193,6 +198,7 @@ fun WishYouWereApp(
     var streakFreezes by remember { mutableIntStateOf(storage.getStreakFreezes()) }
     var survivalBestCards by remember { mutableIntStateOf(storage.getSurvivalBestCards()) }
     var survivalBestScore by remember { mutableIntStateOf(storage.getSurvivalBestScore()) }
+    var savedSurvivalSession by remember(selectedMode) { mutableStateOf(storage.loadSavedSurvivalSession(selectedMode)) }
     var weeklyBestScore by remember(selectedMode, currentWeekKey) {
         mutableIntStateOf(storage.getWeeklyBestScore(currentWeekKey, selectedMode))
     }
@@ -274,6 +280,7 @@ fun WishYouWereApp(
         streakFreezes = storage.getStreakFreezes()
         survivalBestCards = storage.getSurvivalBestCards()
         survivalBestScore = storage.getSurvivalBestScore()
+        savedSurvivalSession = storage.loadSavedSurvivalSession(selectedMode)
         weeklyBestScore = storage.getWeeklyBestScore(currentWeekKey, selectedMode)
         customPostcards = storage.loadCustomPostcards()
         modeState = storage.loadModeState(selectedMode)
@@ -284,6 +291,7 @@ fun WishYouWereApp(
         selectedMode = next
         storage.setSelectedMode(next)
         modeState = storage.loadModeState(next)
+        savedSurvivalSession = storage.loadSavedSurvivalSession(next)
         weeklyBestScore = storage.getWeeklyBestScore(currentWeekKey, next)
     }
 
@@ -369,6 +377,7 @@ fun WishYouWereApp(
                         bonusTriviaPoints = bonusTriviaPoints,
                         survivalBestCards = survivalBestCards,
                         survivalBestScore = survivalBestScore,
+                        savedSurvivalSession = savedSurvivalSession,
                         weeklyTourneyNumber = weeklyTourneyNumber,
                         weeklyBestScore = weeklyBestScore,
                         customPostcardsCount = customPostcards.size,
@@ -516,6 +525,8 @@ fun WishYouWereApp(
                             )
                         },
                         onPlaySurvival = {
+                            storage.clearSurvivalSession(selectedMode)
+                            savedSurvivalSession = null
                             val deck = repo.survivalDeck(selectedMode, filter = popularityFilter)
                             screen = Screen.Play(
                                 deck = deck,
@@ -526,7 +537,29 @@ fun WishYouWereApp(
                                 dateIso = todayIso,
                                 title = "Survival · ${popularityFilter.shortLabel}",
                                 isSurvivalMode = true,
+                                initialFuelKm = SurvivalRules.INITIAL_FUEL_KM,
                             )
+                        },
+                        onResumeSurvival = {
+                            val saved = savedSurvivalSession ?: return@HomeScreen
+                            val byId = repo.allCards(selectedMode).associateBy { it.id }
+                            val restoredDeck = saved.deckIds.mapNotNull { byId[it] }
+                            if (restoredDeck.isNotEmpty()) {
+                                screen = Screen.Play(
+                                    deck = restoredDeck,
+                                    startIndex = saved.currentIndex.coerceIn(0, restoredDeck.lastIndex),
+                                    initialResults = saved.results,
+                                    isDaily = false,
+                                    issueNumber = null,
+                                    dateIso = saved.savedDateIso,
+                                    title = saved.title,
+                                    isSurvivalMode = true,
+                                    initialFuelKm = saved.remainingFuelKm,
+                                )
+                            } else {
+                                storage.clearSurvivalSession(selectedMode)
+                                savedSurvivalSession = null
+                            }
                         },
                         onPlayWeeklyTournament = {
                             val deck = repo.weeklyTournamentDeck(selectedMode, today)
@@ -651,6 +684,7 @@ fun WishYouWereApp(
                             speedRunSeconds = if (s.isSpeedRun) speedRunTimeLeft else null,
                             isExpertMode = s.isExpertMode,
                             isSurvivalMode = s.isSurvivalMode,
+                            initialFuelKm = s.initialFuelKm,
                             favorites = favoriteCardIds,
                             answeredTriviaIds = answeredTriviaIds,
                             onToggleFavorite = { id -> favoriteCardIds = HashSet(storage.toggleFavoriteCard(id)) },
@@ -658,6 +692,31 @@ fun WishYouWereApp(
                                 bonusTriviaPoints = storage.recordBonusTriviaCorrect(cardId, pts)
                                 answeredTriviaIds = storage.getAnsweredTriviaCardIds()
                                 Toast.makeText(context, "+$pts Passport Bonus Points! 🧠", Toast.LENGTH_SHORT).show()
+                            },
+                            onExactPinAchieved = { _, bonusPts ->
+                                bonusTriviaPoints = storage.recordExactPinBonus(bonusPts)
+                            },
+                            onHotStreakBonus = { streakCount, bonusPts ->
+                                bonusTriviaPoints = storage.recordHotStreakBonus(bonusPts)
+                                Toast.makeText(context, "🔥 First-Class Streak ×$streakCount · +$bonusPts Passport pts!", Toast.LENGTH_SHORT).show()
+                            },
+                            onSurvivalProgressChanged = { nextIdx, updatedResults, remFuel ->
+                                if (remFuel <= 0.0 || updatedResults.size >= s.deck.size) {
+                                    storage.clearSurvivalSession(selectedMode)
+                                    savedSurvivalSession = null
+                                } else {
+                                    val snapshot = com.xx.wishyouwere.game.SavedSurvivalSession(
+                                        modeKey = selectedMode.key,
+                                        deckIds = s.deck.map { it.id },
+                                        currentIndex = nextIdx,
+                                        results = updatedResults,
+                                        remainingFuelKm = remFuel,
+                                        title = s.title ?: "Survival",
+                                        savedDateIso = s.dateIso,
+                                    )
+                                    storage.saveSurvivalSession(selectedMode, snapshot)
+                                    savedSurvivalSession = snapshot
+                                }
                             },
                             onBack = { screen = Screen.Home },
                             onSwitchToCartoon = {
@@ -720,11 +779,24 @@ fun WishYouWereApp(
                                     }
                                 } else {
                                     var isNewSurvivalRec = false
+                                    var survivalCleared = false
+                                    var survivalBonusAwarded = 0
+                                    var survivalFreezesAwarded = 0
                                     if (s.isSurvivalMode && finalResults.isNotEmpty()) {
+                                        storage.clearSurvivalSession(selectedMode)
+                                        savedSurvivalSession = null
                                         val total = finalResults.sumOf { it.score }
                                         isNewSurvivalRec = storage.recordSurvivalRun(finalResults.size, total)
                                         survivalBestCards = storage.getSurvivalBestCards()
                                         survivalBestScore = storage.getSurvivalBestScore()
+                                        if (SurvivalRules.isSurvivalCleared(finalResults.size, s.deck.size)) {
+                                            survivalCleared = true
+                                            val (nextBonusPts, nextFreezes) = storage.recordSurvivalCompletion()
+                                            bonusTriviaPoints = nextBonusPts
+                                            streakFreezes = nextFreezes
+                                            survivalBonusAwarded = SurvivalRules.SURVIVAL_COMPLETE_BONUS_POINTS
+                                            survivalFreezesAwarded = SurvivalRules.SURVIVAL_COMPLETE_FREEZE_REWARD
+                                        }
                                     }
                                     if (s.isWeeklyTournament && finalResults.isNotEmpty()) {
                                         val total = finalResults.sumOf { it.score }
@@ -748,6 +820,9 @@ fun WishYouWereApp(
                                         isJourneyMode = s.isJourneyMode,
                                         isSurvivalMode = s.isSurvivalMode,
                                         isNewSurvivalRecord = isNewSurvivalRec,
+                                        isSurvivalCleared = survivalCleared,
+                                        survivalBonusPointsAwarded = survivalBonusAwarded,
+                                        survivalFreezesAwarded = survivalFreezesAwarded,
                                         isWeeklyTournament = s.isWeeklyTournament,
                                         challengeSeedCode = s.challengeSeedCode,
                                         milestoneBannerText = milestone?.second,
@@ -768,6 +843,9 @@ fun WishYouWereApp(
                         isJourneyMode = s.isJourneyMode,
                         isSurvivalMode = s.isSurvivalMode,
                         isNewSurvivalRecord = s.isNewSurvivalRecord,
+                        isSurvivalCleared = s.isSurvivalCleared,
+                        survivalBonusPointsAwarded = s.survivalBonusPointsAwarded,
+                        survivalFreezesAwarded = s.survivalFreezesAwarded,
                         challengeSeedCode = s.challengeSeedCode,
                         milestoneBannerText = s.milestoneBannerText,
                         leaderboardLabel = if (s.isWeeklyTournament) "🏆 Weekly Tournament Board" else "🏆 View Daily Leaderboard",
@@ -1115,8 +1193,9 @@ fun WishYouWereApp(
                                     )
                                 } else {
                                     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                                        if (lobbyError != null) {
-                                            Text(lobbyError!!, color = MaterialTheme.colorScheme.error)
+                                        val err = lobbyError
+                                        if (err != null) {
+                                            Text(err, color = MaterialTheme.colorScheme.error)
                                         } else {
                                             CircularProgressIndicator()
                                         }
@@ -1162,8 +1241,9 @@ fun WishYouWereApp(
                                     )
                                 } else {
                                     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                                        if (summaryError != null) {
-                                            Text(summaryError!!, color = MaterialTheme.colorScheme.error)
+                                        val err = summaryError
+                                        if (err != null) {
+                                            Text(err, color = MaterialTheme.colorScheme.error)
                                         } else {
                                             CircularProgressIndicator()
                                         }

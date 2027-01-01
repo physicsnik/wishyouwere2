@@ -75,6 +75,28 @@ class GameStorage(context: Context) {
         return total
     }
 
+    fun addBonusPassportPoints(points: Int): Int {
+        val total = (getBonusTriviaPoints() + points.coerceAtLeast(0)).coerceAtLeast(0)
+        prefs.edit().putInt("bonus_trivia_points", total).apply()
+        return total
+    }
+
+    fun getExactPinCount(): Int = prefs.getInt("exact_pin_count", 0).coerceAtLeast(0)
+
+    fun recordExactPinBonus(points: Int = com.xx.wishyouwere.game.Scoring.PERFECT_PIN_PASSPORT_BONUS): Int {
+        val nextCount = getExactPinCount() + 1
+        val total = (getBonusTriviaPoints() + points.coerceAtLeast(0)).coerceAtLeast(0)
+        prefs.edit()
+            .putInt("exact_pin_count", nextCount)
+            .putInt("bonus_trivia_points", total)
+            .apply()
+        return total
+    }
+
+    fun recordHotStreakBonus(points: Int = com.xx.wishyouwere.game.Scoring.HOT_STREAK_PASSPORT_BONUS): Int {
+        return addBonusPassportPoints(points)
+    }
+
     fun getFavoriteCardIds(): Set<String> {
         return HashSet(prefs.getStringSet("favorite_card_ids", emptySet()) ?: emptySet())
     }
@@ -327,12 +349,28 @@ class GameStorage(context: Context) {
                 iconEmoji = "🧠",
                 isUnlocked = getBonusTriviaPoints() >= 300,
             ),
+            Achievement(
+                id = "exact_pin_legend",
+                title = "Pinpoint Legend",
+                description = "Land a perfect 1000/1000 exact pin",
+                iconEmoji = "💎",
+                isUnlocked = getExactPinCount() >= 1 || bestScore >= com.xx.wishyouwere.game.Scoring.MAX_CARD_SCORE,
+            ),
+            Achievement(
+                id = "survival_40_champion",
+                title = "40-Card Survival Champion",
+                description = "Conquer all 40 postcards in Survival mode",
+                iconEmoji = "👑",
+                isUnlocked = getSurvivalCompletions() >= 1 ||
+                    getSurvivalBestCards() >= com.xx.wishyouwere.game.SurvivalRules.SURVIVAL_DECK_SIZE,
+            ),
         )
     }
 
     // --- Endless Survival Records ---
     fun getSurvivalBestCards(): Int = prefs.getInt("survival_best_cards", 0).coerceAtLeast(0)
     fun getSurvivalBestScore(): Int = prefs.getInt("survival_best_score", 0).coerceAtLeast(0)
+    fun getSurvivalCompletions(): Int = prefs.getInt("survival_completions", 0).coerceAtLeast(0)
 
     fun recordSurvivalRun(cardsStamped: Int, totalScore: Int): Boolean {
         val prevCards = getSurvivalBestCards()
@@ -345,6 +383,35 @@ class GameStorage(context: Context) {
                 .apply()
         }
         return isNewRecord
+    }
+
+    fun recordSurvivalCompletion(): Pair<Int, Int> {
+        val nextCompletions = getSurvivalCompletions() + 1
+        val nextBonusPoints = getBonusTriviaPoints() + com.xx.wishyouwere.game.SurvivalRules.SURVIVAL_COMPLETE_BONUS_POINTS
+        val nextFreezes = (getStreakFreezes() + com.xx.wishyouwere.game.SurvivalRules.SURVIVAL_COMPLETE_FREEZE_REWARD)
+            .coerceIn(0, MAX_STREAK_FREEZES)
+        prefs.edit()
+            .putInt("survival_completions", nextCompletions)
+            .putInt("bonus_trivia_points", nextBonusPoints)
+            .putInt("streak_freezes", nextFreezes)
+            .apply()
+        return nextBonusPoints to nextFreezes
+    }
+
+    fun loadSavedSurvivalSession(mode: PostcardMode): com.xx.wishyouwere.game.SavedSurvivalSession? {
+        val raw = prefs.getString("saved_survival_session_${mode.key}", null) ?: return null
+        return runCatching {
+            json.decodeFromString(com.xx.wishyouwere.game.SavedSurvivalSession.serializer(), raw)
+        }.getOrNull()?.takeIf { it.deckIds.isNotEmpty() && it.remainingFuelKm > 0.0 && it.results.size < it.deckIds.size }
+    }
+
+    fun saveSurvivalSession(mode: PostcardMode, session: com.xx.wishyouwere.game.SavedSurvivalSession) {
+        val encoded = json.encodeToString(com.xx.wishyouwere.game.SavedSurvivalSession.serializer(), session)
+        prefs.edit().putString("saved_survival_session_${mode.key}", encoded).apply()
+    }
+
+    fun clearSurvivalSession(mode: PostcardMode) {
+        prefs.edit().remove("saved_survival_session_${mode.key}").apply()
     }
 
     // --- Weekly Global Tournament ---
@@ -438,7 +505,7 @@ class GameStorage(context: Context) {
     )
 
     companion object {
-        const val MAX_STREAK_FREEZES = 3
+        const val MAX_STREAK_FREEZES = 5
         const val BONUS_TRIVIA_REWARD = 100
 
         /**

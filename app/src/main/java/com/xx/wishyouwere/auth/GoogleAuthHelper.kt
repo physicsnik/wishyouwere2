@@ -296,9 +296,9 @@ fun CloudSignInGateCard(
                 color = colors.onSurfaceVariant,
                 textAlign = TextAlign.Center,
             )
-            if (errorMsg != null) {
+            errorMsg?.let { err ->
                 Text(
-                    text = errorMsg!!,
+                    text = err,
                     style = MaterialTheme.typography.bodySmall,
                     color = colors.error,
                     textAlign = TextAlign.Center,

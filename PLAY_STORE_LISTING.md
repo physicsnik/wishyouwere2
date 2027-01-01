@@ -17,14 +17,14 @@
 WishYouWere: Postcard Atlas
 
 ### Short Description (Max 80 characters — 77 chars)
-Pin 350 mystery postcards on a vintage world atlas. Daily geography & rooms!
+Pin 500 mystery postcards on a vintage world atlas. Daily geography & rooms!
 
 ### Full Description (Max 4,000 characters)
-Step into a world of wanderlust with **WishYouWere**, the vintage postcard geography game! Test your geographic intuition across 350 illustrated retro travel posters and live Creative Commons landmark photography spanning 6 continents.
+Step into a world of wanderlust with **WishYouWere**, the vintage postcard geography game! Test your geographic intuition across 500 illustrated retro travel posters and live Creative Commons landmark photography spanning 6 continents.
 
 #### Key Features:
 
-- **350 Illustrated Postcards & Wikimedia Photos:** Play 100% offline with 350 bundled vintage travel posters, or switch to live Creative Commons & Public Domain landmark photos from Wikimedia Commons.
+- **500 Illustrated Postcards & Wikimedia Photos:** Play 100% offline with 500 bundled vintage travel posters, or switch to live Creative Commons & Public Domain landmark photos from Wikimedia Commons.
 - **Interactive Natural Earth World Atlas:** Pinch to zoom, pan, and drop your pin on a crisp equirectangular atlas—then inspect every stamped destination right from your interactive Passport World Atlas.
 - **Vintage Brass Compass & Distance Readouts:** See great-circle arcs, exact distance error (km or miles), and a rotating compass bearing pointing from your pin to the real landmark.
 - **Postcard Secrets Bonus Trivia:** Answer a geography bonus question on the back of every revealed postcard to earn +100 Passport Points.

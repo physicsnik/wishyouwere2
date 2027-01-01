@@ -441,7 +441,8 @@ class PostcardRepository(private val context: Context) {
         mode: PostcardMode,
         filter: PopularityFilter = PopularityFilter.BALANCED,
     ): List<PostcardEntry> {
-        return weightedShuffle(allCards(mode), filter = filter).take(40)
+        return weightedShuffle(allCards(mode), filter = filter)
+            .take(com.xx.wishyouwere.game.SurvivalRules.SURVIVAL_DECK_SIZE)
     }
 
     fun themedDeck(

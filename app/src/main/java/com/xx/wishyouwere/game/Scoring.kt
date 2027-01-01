@@ -11,6 +11,25 @@ object Scoring {
     const val MAX_EXPERT_CARD_SCORE = 1200
     const val MAX_ISSUE_SCORE = 5000
     const val EXPERT_BONUS_MULTIPLIER = 1.2
+    const val PERFECT_PIN_PASSPORT_BONUS = 50
+    const val HOT_STREAK_SCORE_THRESHOLD = 850
+    const val HOT_STREAK_MIN_COUNT = 3
+    const val HOT_STREAK_PASSPORT_BONUS = 25
+
+    fun isExactPin(score: Int, isExpertMode: Boolean = false): Boolean =
+        score >= (if (isExpertMode) MAX_EXPERT_CARD_SCORE else MAX_CARD_SCORE)
+
+    fun computeTrailingHotStreak(results: List<CardGuessResult>): Int {
+        var streak = 0
+        for (i in results.lastIndex downTo 0) {
+            if (results[i].score >= HOT_STREAK_SCORE_THRESHOLD) {
+                streak++
+            } else {
+                break
+            }
+        }
+        return streak
+    }
 
     fun scoreFromDistanceKm(distanceKm: Double, isExpertMode: Boolean = false): Int {
         val base = if (distanceKm <= 25.0) {
@@ -67,6 +86,7 @@ object Scoring {
         deckTitle: String? = null,
         totalCards: Int = results.size.coerceAtLeast(1),
         isExpertMode: Boolean = false,
+        isSurvivalCleared: Boolean = false,
     ): String {
         val total = results.sumOf { it.score }
         val maxPerCard = if (isExpertMode) MAX_EXPERT_CARD_SCORE else MAX_CARD_SCORE
@@ -81,6 +101,9 @@ object Scoring {
         }
         return buildString {
             appendLine(header)
+            if (isSurvivalCleared) {
+                appendLine("🏆 40/40 Survival Gauntlet Conquered!")
+            }
             appendLine("$squares  $total / $maxPossible")
             appendLine("Avg error: ${formatDistance(avgDist, useMiles)}")
             appendLine("Stamped on WishYouWere")

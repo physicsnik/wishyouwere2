@@ -8,22 +8,32 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectTransformGestures
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.CenterFocusStrong
 import androidx.compose.material.icons.filled.GridOn
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowUp
+import androidx.compose.material.icons.filled.MyLocation
 import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -44,6 +54,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
@@ -82,6 +93,39 @@ fun footprintPinColor(bestScore: Int): Color = when {
     else -> StampTerracotta
 }
 
+/**
+ * Returns the primary radar center X plus any wrapped X centers shifted by ±mapWidth
+ * when the radar ellipse crosses the East (+180°) or West (-180°) edge of the equirectangular map.
+ */
+fun computeRadarWrappedCentersX(
+    centerX: Float,
+    rx: Float,
+    mapLeft: Float,
+    mapWidth: Float,
+): List<Float> {
+    if (mapWidth <= 0f) return listOf(centerX)
+    val centers = mutableListOf(centerX)
+    if (centerX + rx > mapLeft + mapWidth) {
+        centers.add(centerX - mapWidth)
+    }
+    if (centerX - rx < mapLeft) {
+        centers.add(centerX + mapWidth)
+    }
+    return centers
+}
+
+/**
+ * Nudges a pin by (dLat, dLon) degrees while clamping latitude to map bounds
+ * and wrapping longitude seamlessly across the ±180° antimeridian.
+ */
+fun nudgeLatLon(pin: LatLon, dLat: Double, dLon: Double): LatLon {
+    val nextLat = (pin.lat + dLat).coerceIn(GeoMath.LAT_MIN, GeoMath.LAT_MAX)
+    var nextLon = pin.lon + dLon
+    while (nextLon > 180.0) nextLon -= 360.0
+    while (nextLon < -180.0) nextLon += 360.0
+    return LatLon(lat = nextLat, lon = nextLon)
+}
+
 @Composable
 fun WorldMapCanvas(
     modifier: Modifier = Modifier,
@@ -118,6 +162,7 @@ fun WorldMapCanvas(
     var initializedFit by remember { mutableStateOf(false) }
     var offset by remember { mutableStateOf(Offset.Zero) }
     var showGrid by remember { mutableStateOf(false) }
+    var precisionLoupeEnabled by remember { mutableStateOf(true) }
 
     // Floating pin magnifier state during long-press fine adjustment
     var loupeLatLon by remember { mutableStateOf<LatLon?>(null) }
@@ -164,6 +209,22 @@ fun WorldMapCanvas(
         val nx = (pt.x - left) / drawW
         val ny = (pt.y - top) / drawH
         return if (nx in 0f..1f && ny in 0f..1f) GeoMath.normalizedToLatLon(nx, ny) else null
+    }
+
+    fun focusOnLatLon(target: LatLon, targetScale: Float = 4.5f) {
+        val size = containerSize
+        if (size.width == 0 || size.height == 0) return
+        val nextScale = targetScale.coerceIn(minZoomFor(size), 6.0f)
+        val (baseW, baseH) = computeBaseSize(size)
+        val drawW = baseW * nextScale
+        val drawH = baseH * nextScale
+        val (nx, ny) = GeoMath.latLonToNormalized(target.lat, target.lon)
+        val desiredOffset = Offset(
+            x = (0.5f - nx) * drawW,
+            y = (0.5f - ny) * drawH,
+        )
+        scale = nextScale
+        offset = clampOffset(desiredOffset, nextScale, size)
     }
 
     val latestSize by rememberUpdatedState(containerSize)
@@ -339,31 +400,44 @@ fun WorldMapCanvas(
                 }
             }
 
-            // Optional Airmail Hint 1,500 km radar circle
+            // Optional Airmail Hint 1,500 km radar circle (wraps seamlessly across ±180° map edges)
             if (hintRadarCenter != null) {
                 val centerPt = toScreen(hintRadarCenter)
                 val degLat = hintRadarRadiusKm / 111.0
                 val degLon = (hintRadarRadiusKm / (111.0 * max(0.25, abs(cos(Math.toRadians(hintRadarCenter.lat)))))).coerceAtMost(45.0)
-                val edgeLat = toScreen(LatLon((hintRadarCenter.lat + degLat).coerceIn(-82.0, 82.0), hintRadarCenter.lon))
-                val edgeLon = toScreen(LatLon(hintRadarCenter.lat, (hintRadarCenter.lon + degLon).coerceIn(-180.0, 180.0)))
-                val rx = abs(edgeLon.x - centerPt.x).coerceAtLeast(18f)
-                val ry = abs(edgeLat.y - centerPt.y).coerceAtLeast(18f)
-                val radarOvalTopLeft = Offset(centerPt.x - rx, centerPt.y - ry)
+                val rx = ((degLon / 360.0) * drawW).toFloat().coerceAtLeast(18f)
+                val ry = ((degLat / 180.0) * drawH).toFloat().coerceAtLeast(18f)
                 val radarSize = androidx.compose.ui.geometry.Size(rx * 2f, ry * 2f)
-                drawOval(
-                    color = AmberGold.copy(alpha = 0.22f),
-                    topLeft = radarOvalTopLeft,
-                    size = radarSize,
+                val wrappedCentersX = computeRadarWrappedCentersX(
+                    centerX = centerPt.x,
+                    rx = rx,
+                    mapLeft = left,
+                    mapWidth = drawW,
                 )
-                drawOval(
-                    color = AmberGold,
-                    topLeft = radarOvalTopLeft,
-                    size = radarSize,
-                    style = Stroke(
-                        width = 3.5f,
-                        pathEffect = PathEffect.dashPathEffect(floatArrayOf(10f, 8f), 0f),
-                    ),
-                )
+                clipRect(
+                    left = left,
+                    top = top,
+                    right = left + drawW,
+                    bottom = top + drawH,
+                ) {
+                    wrappedCentersX.forEach { cx ->
+                        val radarOvalTopLeft = Offset(cx - rx, centerPt.y - ry)
+                        drawOval(
+                            color = AmberGold.copy(alpha = 0.22f),
+                            topLeft = radarOvalTopLeft,
+                            size = radarSize,
+                        )
+                        drawOval(
+                            color = AmberGold,
+                            topLeft = radarOvalTopLeft,
+                            size = radarSize,
+                            style = Stroke(
+                                width = 3.5f,
+                                pathEffect = PathEffect.dashPathEffect(floatArrayOf(10f, 8f), 0f),
+                            ),
+                        )
+                    }
+                }
             }
 
             val dash = PathEffect.dashPathEffect(floatArrayOf(12f, 9f), 0f)
@@ -414,41 +488,124 @@ fun WorldMapCanvas(
             }
         }
 
-        // Floating Pin Magnifier Loupe (active on long-press drag)
-        val focus = loupeLatLon
+        // Floating Pin Precision Loupe (active on long-press drag OR while fine-tuning a placed pin)
+        val isPlacingPin = interactive && onDropPin != null
+        val focus = loupeLatLon ?: if (isPlacingPin && precisionLoupeEnabled) guessPin else null
         if (focus != null && imgBmp != null) {
-            Surface(
+            Column(
                 modifier = Modifier
                     .align(Alignment.TopStart)
-                    .padding(10.dp)
-                    .size(96.dp),
-                shape = androidx.compose.foundation.shape.CircleShape,
-                color = Color(0xFFB3CDD5),
-                border = BorderStroke(2.5.dp, StampTerracotta),
-                shadowElevation = 8.dp,
+                    .padding(10.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
-                Canvas(
+                Surface(
                     modifier = Modifier
-                        .fillMaxSize()
-                        .clip(androidx.compose.foundation.shape.CircleShape),
+                        .size(90.dp)
+                        .clip(CircleShape)
+                        .clickable(enabled = isPlacingPin) {
+                            focusOnLatLon(focus, targetScale = max(scale, 4.5f))
+                        },
+                    shape = CircleShape,
+                    color = Color(0xFFB3CDD5),
+                    border = BorderStroke(2.4.dp, StampTerracotta),
+                    shadowElevation = 8.dp,
                 ) {
-                    val (nx, ny) = GeoMath.latLonToNormalized(focus.lat, focus.lon)
-                    val srcW = (imgBmp.width * 0.08f).roundToInt().coerceAtLeast(16)
-                    val srcH = (imgBmp.height * 0.08f * (size.height / size.width)).roundToInt().coerceAtLeast(16)
-                    val sx = ((nx * imgBmp.width) - srcW / 2f).roundToInt().coerceIn(0, (imgBmp.width - srcW).coerceAtLeast(0))
-                    val sy = ((ny * imgBmp.height) - srcH / 2f).roundToInt().coerceIn(0, (imgBmp.height - srcH).coerceAtLeast(0))
-                    drawImage(
-                        image = imgBmp,
-                        srcOffset = IntOffset(sx, sy),
-                        srcSize = IntSize(srcW, srcH),
-                        dstOffset = IntOffset.Zero,
-                        dstSize = IntSize(size.width.roundToInt(), size.height.roundToInt()),
-                    )
-                    val c = Offset(size.width / 2f, size.height / 2f)
-                    drawLine(StampTerracotta, Offset(c.x - 14f, c.y), Offset(c.x + 14f, c.y), strokeWidth = 2.5f)
-                    drawLine(StampTerracotta, Offset(c.x, c.y - 14f), Offset(c.x, c.y + 14f), strokeWidth = 2.5f)
-                    drawCircle(Color(0xFFFBF6EC), radius = 4f, center = c)
-                    drawCircle(StampTerracotta, radius = 2.5f, center = c)
+                    Canvas(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .clip(CircleShape),
+                    ) {
+                        val (nx, ny) = GeoMath.latLonToNormalized(focus.lat, focus.lon)
+                        val srcW = (imgBmp.width * 0.065f).roundToInt().coerceAtLeast(16)
+                        val srcH = (imgBmp.height * 0.065f * (size.height / size.width)).roundToInt().coerceAtLeast(16)
+                        val sx = ((nx * imgBmp.width) - srcW / 2f).roundToInt().coerceIn(0, (imgBmp.width - srcW).coerceAtLeast(0))
+                        val sy = ((ny * imgBmp.height) - srcH / 2f).roundToInt().coerceIn(0, (imgBmp.height - srcH).coerceAtLeast(0))
+                        drawImage(
+                            image = imgBmp,
+                            srcOffset = IntOffset(sx, sy),
+                            srcSize = IntSize(srcW, srcH),
+                            dstOffset = IntOffset.Zero,
+                            dstSize = IntSize(size.width.roundToInt(), size.height.roundToInt()),
+                        )
+                        val c = Offset(size.width / 2f, size.height / 2f)
+                        // Subtle 25 km exact-pin target ring + crisp crosshair
+                        drawCircle(
+                            color = AmberGold.copy(alpha = 0.85f),
+                            radius = 12f,
+                            center = c,
+                            style = Stroke(width = 1.6f),
+                        )
+                        drawLine(StampTerracotta, Offset(c.x - 16f, c.y), Offset(c.x + 16f, c.y), strokeWidth = 2.2f)
+                        drawLine(StampTerracotta, Offset(c.x, c.y - 16f), Offset(c.x, c.y + 16f), strokeWidth = 2.2f)
+                        drawCircle(Color(0xFFFBF6EC), radius = 4f, center = c)
+                        drawCircle(StampTerracotta, radius = 2.4f, center = c)
+                    }
+                }
+                if (loupeLatLon == null) {
+                    Surface(
+                        shape = RoundedCornerShape(999.dp),
+                        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.9f),
+                        border = BorderStroke(0.8.dp, MaterialTheme.colorScheme.outline),
+                    ) {
+                        Text(
+                            text = "Tap to zoom · Hold drag",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
+                        )
+                    }
+                }
+            }
+        }
+
+        // Precision Micro-Nudge Crosshair Bar for exact 1000/1000 pins
+        val activePin = guessPin
+        if (isPlacingPin && precisionLoupeEnabled && activePin != null && loupeLatLon == null) {
+            val colors = MaterialTheme.colorScheme
+            val stepDeg = (0.45 / scale.coerceAtLeast(1f)).coerceIn(0.05, 0.45)
+            Surface(
+                modifier = Modifier
+                    .align(Alignment.BottomStart)
+                    .padding(8.dp),
+                shape = RoundedCornerShape(14.dp),
+                color = colors.surface.copy(alpha = 0.92f),
+                border = BorderStroke(1.dp, colors.outline),
+                shadowElevation = 3.dp,
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(
+                        onClick = {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            onDropPin?.invoke(nudgeLatLon(activePin, 0.0, -stepDeg))
+                        },
+                    ) {
+                        Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, contentDescription = "Nudge pin west", tint = colors.onSurface, modifier = Modifier.size(20.dp))
+                    }
+                    IconButton(
+                        onClick = {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            onDropPin?.invoke(nudgeLatLon(activePin, stepDeg, 0.0))
+                        },
+                    ) {
+                        Icon(Icons.Filled.KeyboardArrowUp, contentDescription = "Nudge pin north", tint = colors.onSurface, modifier = Modifier.size(20.dp))
+                    }
+                    IconButton(
+                        onClick = {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            onDropPin?.invoke(nudgeLatLon(activePin, -stepDeg, 0.0))
+                        },
+                    ) {
+                        Icon(Icons.Filled.KeyboardArrowDown, contentDescription = "Nudge pin south", tint = colors.onSurface, modifier = Modifier.size(20.dp))
+                    }
+                    IconButton(
+                        onClick = {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            onDropPin?.invoke(nudgeLatLon(activePin, 0.0, stepDeg))
+                        },
+                    ) {
+                        Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = "Nudge pin east", tint = colors.onSurface, modifier = Modifier.size(20.dp))
+                    }
                 }
             }
         }
@@ -485,6 +642,28 @@ fun WorldMapCanvas(
                         },
                     ) {
                         Icon(Icons.Filled.Remove, contentDescription = "Zoom out", tint = colors.onSurface, modifier = Modifier.size(18.dp))
+                    }
+                    if (isPlacingPin && activePin != null) {
+                        IconButton(
+                            onClick = { focusOnLatLon(activePin, targetScale = 4.5f) },
+                        ) {
+                            Icon(
+                                Icons.Filled.MyLocation,
+                                contentDescription = "Zoom and center on your pin",
+                                tint = StampTerracotta,
+                                modifier = Modifier.size(18.dp),
+                            )
+                        }
+                        IconButton(
+                            onClick = { precisionLoupeEnabled = !precisionLoupeEnabled },
+                        ) {
+                            Icon(
+                                Icons.Filled.CenterFocusStrong,
+                                contentDescription = "Toggle precision loupe and nudge controls",
+                                tint = if (precisionLoupeEnabled) AmberGold else colors.onSurfaceVariant,
+                                modifier = Modifier.size(18.dp),
+                            )
+                        }
                     }
                     IconButton(
                         onClick = { showGrid = !showGrid },

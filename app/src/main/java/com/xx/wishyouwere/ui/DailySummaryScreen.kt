@@ -5,7 +5,10 @@ import android.net.Uri
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -32,9 +35,15 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -45,6 +54,7 @@ import com.xx.wishyouwere.data.PostcardMode
 import com.xx.wishyouwere.game.GeoMath
 import com.xx.wishyouwere.game.LatLon
 import com.xx.wishyouwere.game.Scoring
+import com.xx.wishyouwere.ui.components.CelebrationOverlay
 import com.xx.wishyouwere.ui.components.MapArc
 import com.xx.wishyouwere.ui.components.WorldMapCanvas
 import com.xx.wishyouwere.ui.theme.AmberGold
@@ -64,6 +74,9 @@ fun DailySummaryScreen(
     isJourneyMode: Boolean = false,
     isSurvivalMode: Boolean = false,
     isNewSurvivalRecord: Boolean = false,
+    isSurvivalCleared: Boolean = false,
+    survivalBonusPointsAwarded: Int = 0,
+    survivalFreezesAwarded: Int = 0,
     challengeSeedCode: String? = null,
     milestoneBannerText: String? = null,
     leaderboardLabel: String = "🏆 View Daily Leaderboard",
@@ -78,6 +91,13 @@ fun DailySummaryScreen(
     val maxPerCard = if (isExpertMode) Scoring.MAX_EXPERT_CARD_SCORE else Scoring.MAX_CARD_SCORE
     val totalPossible = if (isSurvivalMode) results.size.coerceAtLeast(1) * maxPerCard else deck.size.coerceAtLeast(results.size).coerceAtLeast(1) * maxPerCard
     val byId = deck.associateBy { it.id }
+
+    var showSurvivalCelebration by remember(isSurvivalCleared) { mutableStateOf(isSurvivalCleared) }
+    LaunchedEffect(isSurvivalCleared) {
+        if (isSurvivalCleared) {
+            com.xx.wishyouwere.game.AudioEffects.playSurvivalVictoryFanfareSfx()
+        }
+    }
 
     // For Journey Mode, plot the sequential expedition flight route between stops!
     val arcs = if (isJourneyMode && deck.size >= 2) {
@@ -99,6 +119,7 @@ fun DailySummaryScreen(
         }
     }
 
+    Box(modifier = Modifier.fillMaxSize()) {
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -161,6 +182,91 @@ fun DailySummaryScreen(
                 style = MaterialTheme.typography.bodySmall,
                 color = colors.onSurfaceVariant,
             )
+        }
+
+        // Grand 40/40 Survival Gauntlet Victory Rewards Card
+        if (isSurvivalCleared) {
+            Spacer(modifier = Modifier.height(14.dp))
+            Surface(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("survival_victory_rewards_card"),
+                shape = RoundedCornerShape(18.dp),
+                color = AmberGold.copy(alpha = 0.16f),
+                border = BorderStroke(2.dp, AmberGold),
+                shadowElevation = 4.dp,
+            ) {
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Text(
+                        text = "🏆 40/40 SURVIVAL GAUNTLET CONQUERED!",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = colors.onSurface,
+                        textAlign = TextAlign.Center,
+                    )
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text(
+                        text = "Masterful navigation — you stamped every single destination without running out of fuel.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = colors.onSurfaceVariant,
+                        textAlign = TextAlign.Center,
+                    )
+                    Spacer(modifier = Modifier.height(12.dp))
+                    @OptIn(ExperimentalLayoutApi::class)
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        if (survivalBonusPointsAwarded > 0) {
+                            Surface(
+                                shape = RoundedCornerShape(999.dp),
+                                color = colors.surface,
+                                border = BorderStroke(1.2.dp, AmberGold),
+                            ) {
+                                Text(
+                                    text = "⭐ +$survivalBonusPointsAwarded Passport Pts",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    color = colors.onSurface,
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                                )
+                            }
+                        }
+                        if (survivalFreezesAwarded > 0) {
+                            Surface(
+                                shape = RoundedCornerShape(999.dp),
+                                color = colors.surface,
+                                border = BorderStroke(1.2.dp, colors.secondary),
+                            ) {
+                                Text(
+                                    text = "❄️ +$survivalFreezesAwarded Streak Freezes",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    color = colors.secondary,
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                                )
+                            }
+                        }
+                        Surface(
+                            shape = RoundedCornerShape(999.dp),
+                            color = colors.surface,
+                            border = BorderStroke(1.2.dp, StampTerracotta),
+                        ) {
+                            Text(
+                                text = "👑 Champion Seal Unlocked",
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = StampTerracotta,
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                            )
+                        }
+                    }
+                }
+            }
         }
 
         // Gentle one-time Milestone Celebration + In-App Review CTA
@@ -301,6 +407,7 @@ fun DailySummaryScreen(
                     deckTitle = deckTitle,
                     totalCards = if (isSurvivalMode) results.size else deck.size,
                     isExpertMode = isExpertMode,
+                    isSurvivalCleared = isSurvivalCleared,
                 )
                 Scoring.shareToSocialApps(
                     context = context,
@@ -388,5 +495,17 @@ fun DailySummaryScreen(
             Spacer(modifier = Modifier.width(8.dp))
             Text("Back to Home", color = colors.onSurface, style = MaterialTheme.typography.labelLarge)
         }
+    }
+
+    CelebrationOverlay(
+        visible = showSurvivalCelebration,
+        emoji = "🏆",
+        title = "40/40 Survival Conquered!",
+        subtitle = "You stamped every destination in the Survival Gauntlet",
+        rewardPill = "+$survivalBonusPointsAwarded Passport Pts · +$survivalFreezesAwarded ❄️ Freezes",
+        durationMs = 3400,
+        particleCount = 84,
+        onDismiss = { showSurvivalCelebration = false },
+    )
     }
 }

@@ -62,7 +62,8 @@ fun DailyArchiveCalendarDialog(
     onDismiss: () -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
-    val minMonth = remember(epochDate) { YearMonth.from(epochDate) }
+    val effectiveEpoch = remember(epochDate, today) { if (epochDate.isAfter(today)) today else epochDate }
+    val minMonth = remember(effectiveEpoch) { YearMonth.from(effectiveEpoch) }
     val maxMonth = remember(today) { YearMonth.from(today) }
     var displayedMonth by remember(today) { mutableStateOf(YearMonth.from(today)) }
 
@@ -202,7 +203,7 @@ fun DailyArchiveCalendarDialog(
                                 } else {
                                     val cellDate = displayedMonth.atDay(dayNum)
                                     val iso = cellDate.toString()
-                                    val isInRange = !cellDate.isBefore(epochDate) && !cellDate.isAfter(today)
+                                    val isInRange = !cellDate.isBefore(effectiveEpoch) && !cellDate.isAfter(today)
                                     val isToday = cellDate == today
                                     val isDone = completedDates.contains(iso)
                                     val isStarted = !isDone && inProgressDates.contains(iso)

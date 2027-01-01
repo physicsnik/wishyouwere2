@@ -58,8 +58,8 @@ private val PAGES = listOf(
     WalkthroughPage(
         emoji = "📮",
         title = "Vintage Postcards",
-        subtitle = "350 Bundled Illustrative Wonders",
-        description = "Guess postcard locations from 350 AI-illustrated vintage travel posters or real Wikimedia Commons landmark photography across 6 continents.",
+        subtitle = "500 Bundled Illustrative Wonders",
+        description = "Guess postcard locations from 500 vintage travel posters or 500 real Wikimedia Commons landmark destinations across 6 continents.",
         badgeText = "STEP 1 OF 4 · DISCOVERY",
         badgeColor = StampTerracotta,
     ),

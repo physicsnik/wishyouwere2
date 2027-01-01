@@ -104,6 +104,7 @@ object GeoMath {
         val sinD = sin(d)
         val segments = mutableListOf<MutableList<Pair<Float, Float>>>()
         var current = mutableListOf<Pair<Float, Float>>()
+        var prevLatDeg: Double? = null
         var prevLonDeg: Double? = null
 
         for (i in 0..steps) {
@@ -118,11 +119,26 @@ object GeoMath {
             if (lon > 180.0) lon -= 360.0
             if (lon < -180.0) lon += 360.0
 
-            if (prevLonDeg != null && kotlin.math.abs(lon - prevLonDeg) > 180.0) {
+            val pLon = prevLonDeg
+            val pLat = prevLatDeg
+            if (pLon != null && pLat != null && kotlin.math.abs(lon - pLon) > 180.0) {
+                // Crossing the ±180° antimeridian: interpolate exact crossing latitude at the map edge
+                val exitEdgeLon = if (pLon > 0.0) 180.0 else -180.0
+                val enterEdgeLon = -exitEdgeLon
+                val adjustedLon = if (pLon > 0.0) lon + 360.0 else lon - 360.0
+                val denom = adjustedLon - pLon
+                val t = if (kotlin.math.abs(denom) > 1e-6) {
+                    ((exitEdgeLon - pLon) / denom).coerceIn(0.0, 1.0)
+                } else {
+                    0.5
+                }
+                val crossLat = pLat + t * (lat - pLat)
+                current.add(latLonToNormalized(crossLat, exitEdgeLon))
                 if (current.size >= 2) segments.add(current)
-                current = mutableListOf()
+                current = mutableListOf(latLonToNormalized(crossLat, enterEdgeLon))
             }
             current.add(latLonToNormalized(lat, lon))
+            prevLatDeg = lat
             prevLonDeg = lon
         }
 
