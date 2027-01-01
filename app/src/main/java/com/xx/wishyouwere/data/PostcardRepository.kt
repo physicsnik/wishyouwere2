@@ -354,6 +354,33 @@ class PostcardRepository(private val context: Context) {
         fun weakestCardsCount(album: Map<String, AlbumRecord>): Int =
             album.values.count { it.bestScore < 850 }
 
+        fun unstampedCardsCount(cards: List<PostcardEntry>, album: Map<String, AlbumRecord>): Int =
+            cards.count { !album.containsKey(it.id) }
+
+        /**
+         * Builds a practice deck prioritizing destinations the player has not yet stamped in their Passport,
+         * falling back to lowest-scoring cards if every destination has already been visited.
+         */
+        fun buildUnstampedExplorerDeck(
+            cards: List<PostcardEntry>,
+            album: Map<String, AlbumRecord>,
+            count: Int = 5,
+            filter: PopularityFilter = PopularityFilter.BALANCED,
+            random: Random = Random.Default,
+        ): List<PostcardEntry> {
+            val unstamped = cards.filterNot { album.containsKey(it.id) }
+            val picked = weightedShuffle(unstamped, random = random, filter = filter).take(count).toMutableList()
+            if (picked.size < count) {
+                val pickedIds = picked.map { it.id }.toSet()
+                val fallback = cards
+                    .filterNot { pickedIds.contains(it.id) }
+                    .sortedBy { album[it.id]?.bestScore ?: 0 }
+                    .take(count - picked.size)
+                picked.addAll(fallback)
+            }
+            return picked.take(count)
+        }
+
         fun seasonalProgress(
             cards: List<PostcardEntry>,
             album: Map<String, AlbumRecord>,
@@ -400,6 +427,15 @@ class PostcardRepository(private val context: Context) {
         count: Int = 5,
     ): List<PostcardEntry> {
         return buildWeakestCardsDeck(allCards(mode), album, count = count)
+    }
+
+    fun unstampedExplorerDeck(
+        mode: PostcardMode,
+        album: Map<String, AlbumRecord>,
+        count: Int = 5,
+        filter: PopularityFilter = PopularityFilter.BALANCED,
+    ): List<PostcardEntry> {
+        return buildUnstampedExplorerDeck(allCards(mode), album, count = count, filter = filter)
     }
 
     fun seasonalDeck(

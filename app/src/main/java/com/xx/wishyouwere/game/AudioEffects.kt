@@ -3,9 +3,12 @@ package com.xx.wishyouwere.game
 import android.media.AudioAttributes
 import android.media.AudioFormat
 import android.media.AudioTrack
-import java.util.concurrent.Executors
+import java.util.concurrent.ArrayBlockingQueue
+import java.util.concurrent.ThreadPoolExecutor
+import java.util.concurrent.TimeUnit
 import kotlin.math.PI
 import kotlin.math.exp
+import kotlin.math.max
 import kotlin.math.sin
 import kotlin.random.Random
 
@@ -18,9 +21,15 @@ object AudioEffects {
     private const val SAMPLE_RATE = 22_050
     var isSoundEnabled: Boolean = true
 
-    private val audioExecutor = Executors.newSingleThreadExecutor { runnable ->
-        Thread(runnable, "wyw-audio-synth").apply { isDaemon = true }
-    }
+    private val audioExecutor = ThreadPoolExecutor(
+        1,
+        1,
+        0L,
+        TimeUnit.MILLISECONDS,
+        ArrayBlockingQueue(1),
+        { runnable -> Thread(runnable, "wyw-audio-synth").apply { isDaemon = true } },
+        ThreadPoolExecutor.DiscardOldestPolicy(),
+    )
 
     private val pinDropPcm: ShortArray by lazy { synthesizePinDropPcm() }
     private val cardFlipPcm: ShortArray by lazy { synthesizeCardFlipPcm() }
@@ -64,7 +73,18 @@ object AudioEffects {
 
     private fun playPcmBlocking(samples: ShortArray) {
         runCatching {
-            val byteSize = samples.size * 2
+            val minBufBytes = AudioTrack.getMinBufferSize(
+                SAMPLE_RATE,
+                AudioFormat.CHANNEL_OUT_MONO,
+                AudioFormat.ENCODING_PCM_16BIT,
+            ).coerceAtLeast(1024)
+            val rawBytes = samples.size * 2
+            val paddedSamples = if (rawBytes < minBufBytes) {
+                samples.copyOf((minBufBytes + 1) / 2)
+            } else {
+                samples
+            }
+            val bufferBytes = max(paddedSamples.size * 2, minBufBytes)
             val track = AudioTrack.Builder()
                 .setAudioAttributes(
                     AudioAttributes.Builder()
@@ -80,15 +100,19 @@ object AudioEffects {
                         .build(),
                 )
                 .setTransferMode(AudioTrack.MODE_STATIC)
-                .setBufferSizeInBytes(byteSize)
+                .setBufferSizeInBytes(bufferBytes)
                 .build()
             try {
-                track.write(samples, 0, samples.size)
+                if (track.state != AudioTrack.STATE_INITIALIZED) return@runCatching
+                val written = track.write(paddedSamples, 0, paddedSamples.size)
+                if (written <= 0) return@runCatching
                 track.play()
                 val durationMs = ((samples.size * 1000L) / SAMPLE_RATE) + 35L
                 Thread.sleep(durationMs)
             } finally {
-                runCatching { track.stop() }
+                if (track.state == AudioTrack.STATE_INITIALIZED) {
+                    runCatching { track.stop() }
+                }
                 runCatching { track.release() }
             }
         }

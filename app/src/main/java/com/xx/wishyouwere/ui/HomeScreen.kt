@@ -132,6 +132,8 @@ fun HomeScreen(
     weeklyTourneyNumber: Int = 1,
     weeklyBestScore: Int = 0,
     customPostcardsCount: Int = 0,
+    explorerMissions: List<com.xx.wishyouwere.game.ExplorerMissionStatus> = emptyList(),
+    journeyBestScores: Map<String, Int> = emptyMap(),
     signedInDisplayName: String? = null,
     isCloudSyncBusy: Boolean = false,
     currentThemeStyle: AppThemeStyle = AppThemeStyle.PARCHMENT,
@@ -147,8 +149,10 @@ fun HomeScreen(
     onViewDailySummary: () -> Unit,
     onPlayArchiveDate: (LocalDate) -> Unit = {},
     onOpenLeaderboard: () -> Unit = {},
+    onClaimExplorerMission: (com.xx.wishyouwere.game.ExplorerMissionType) -> Unit = {},
     onPlayPractice: (String?) -> Unit,
     onPlayWeakestCards: () -> Unit = {},
+    onPlayUnstampedExplorer: () -> Unit = {},
     onPlayThemedDeck: (ThemedDeckPack) -> Unit = {},
     onPlaySeasonalCollection: (SeasonalCollection) -> Unit = {},
     onPlayJourney: (JourneyExpedition) -> Unit = {},
@@ -175,6 +179,7 @@ fun HomeScreen(
     val dailyCount = dailyProgress?.results?.size ?: 0
     val albumCount = modeState.album.size
     val weakestCount = remember(modeState.album) { PostcardRepository.weakestCardsCount(modeState.album) }
+    val unstampedCount = remember(allCards, modeState.album) { PostcardRepository.unstampedCardsCount(allCards, modeState.album) }
     val regions = listOf(
         "All",
         "Europe",
@@ -500,6 +505,13 @@ fun HomeScreen(
                             onOpenLeaderboard = onOpenLeaderboard,
                         )
 
+                        if (explorerMissions.isNotEmpty()) {
+                            ExplorerMissionsSection(
+                                missions = explorerMissions,
+                                onClaimMission = onClaimExplorerMission,
+                            )
+                        }
+
                         ExpeditionsAndModesSection(
                             survivalBestCards = survivalBestCards,
                             survivalBestScore = survivalBestScore,
@@ -507,6 +519,7 @@ fun HomeScreen(
                             useMiles = useMiles,
                             weeklyTourneyNumber = weeklyTourneyNumber,
                             weeklyBestScore = weeklyBestScore,
+                            journeyBestScores = journeyBestScores,
                             onPlaySurvival = onPlaySurvival,
                             onResumeSurvival = onResumeSurvival,
                             onPlayWeeklyTournament = onPlayWeeklyTournament,
@@ -532,10 +545,12 @@ fun HomeScreen(
                             popularityFilter = popularityFilter,
                             stampedCount = albumCount,
                             weakestCount = weakestCount,
+                            unstampedCount = unstampedCount,
                             onSelectRegion = { selectedRegion = it },
                             onSelectPopularityFilter = onSelectPopularityFilter,
                             onPlayPractice = onPlayPractice,
                             onPlayWeakestCards = onPlayWeakestCards,
+                            onPlayUnstampedExplorer = onPlayUnstampedExplorer,
                         )
 
                         ThemedDecksSection(
@@ -580,6 +595,14 @@ fun HomeScreen(
                     onOpenLeaderboard = onOpenLeaderboard,
                 )
 
+                if (explorerMissions.isNotEmpty()) {
+                    Spacer(modifier = Modifier.height(14.dp))
+                    ExplorerMissionsSection(
+                        missions = explorerMissions,
+                        onClaimMission = onClaimExplorerMission,
+                    )
+                }
+
                 Spacer(modifier = Modifier.height(14.dp))
 
                 ExpeditionsAndModesSection(
@@ -589,6 +612,7 @@ fun HomeScreen(
                     useMiles = useMiles,
                     weeklyTourneyNumber = weeklyTourneyNumber,
                     weeklyBestScore = weeklyBestScore,
+                    journeyBestScores = journeyBestScores,
                     onPlaySurvival = onPlaySurvival,
                     onResumeSurvival = onResumeSurvival,
                     onPlayWeeklyTournament = onPlayWeeklyTournament,
@@ -612,10 +636,12 @@ fun HomeScreen(
                     popularityFilter = popularityFilter,
                     stampedCount = albumCount,
                     weakestCount = weakestCount,
+                    unstampedCount = unstampedCount,
                     onSelectRegion = { selectedRegion = it },
                     onSelectPopularityFilter = onSelectPopularityFilter,
                     onPlayPractice = onPlayPractice,
                     onPlayWeakestCards = onPlayWeakestCards,
+                    onPlayUnstampedExplorer = onPlayUnstampedExplorer,
                 )
 
                 Spacer(modifier = Modifier.height(14.dp))
@@ -1127,16 +1153,184 @@ private fun DailyHeroCard(
 }
 
 @Composable
+private fun ExplorerMissionsSection(
+    missions: List<com.xx.wishyouwere.game.ExplorerMissionStatus>,
+    onClaimMission: (com.xx.wishyouwere.game.ExplorerMissionType) -> Unit,
+) {
+    val colors = MaterialTheme.colorScheme
+    val completedCount = missions.count { it.isComplete }
+    val claimableCount = missions.count { it.canClaim }
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("explorer_missions_card"),
+        shape = RoundedCornerShape(18.dp),
+        color = colors.surface,
+        border = BorderStroke(
+            width = if (claimableCount > 0) 1.5.dp else 1.dp,
+            color = if (claimableCount > 0) AmberGold else colors.outline,
+        ),
+    ) {
+        Column(modifier = Modifier.padding(16.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = "Explorer Missions",
+                    style = MaterialTheme.typography.titleMedium,
+                    color = colors.onSurface,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
+                Surface(
+                    shape = RoundedCornerShape(999.dp),
+                    color = if (claimableCount > 0) AmberGold.copy(alpha = 0.2f) else colors.background,
+                    border = BorderStroke(1.dp, if (claimableCount > 0) AmberGold else colors.outline),
+                ) {
+                    Text(
+                        text = if (claimableCount > 0) "🎁 $claimableCount Ready!" else "Weekly · $completedCount/${missions.size}",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = if (claimableCount > 0) AmberGold else colors.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(10.dp))
+
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                missions.forEach { status ->
+                    val m = status.mission
+                    val pct = (status.progress.toFloat() / m.target.coerceAtLeast(1).toFloat()).coerceIn(0f, 1f)
+                    val rewardText = buildString {
+                        append("+${m.rewardPoints} pts")
+                        if (m.rewardFreezes > 0) append(" · +${m.rewardFreezes} ❄️")
+                    }
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(12.dp),
+                        color = when {
+                            status.canClaim -> AmberGold.copy(alpha = 0.12f)
+                            status.claimed -> ForestGreen.copy(alpha = 0.08f)
+                            else -> colors.background
+                        },
+                        border = BorderStroke(
+                            1.dp,
+                            when {
+                                status.canClaim -> AmberGold
+                                status.claimed -> ForestGreen.copy(alpha = 0.45f)
+                                else -> colors.outline.copy(alpha = 0.75f)
+                            },
+                        ),
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(m.emoji, style = MaterialTheme.typography.titleMedium)
+                            Spacer(modifier = Modifier.width(10.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = m.title,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = colors.onSurface,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                Spacer(modifier = Modifier.height(2.dp))
+                                Text(
+                                    text = "$rewardText · ${status.progress}/${m.target}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = colors.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                Spacer(modifier = Modifier.height(6.dp))
+                                LinearProgressIndicator(
+                                    progress = { pct },
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(5.dp)
+                                        .clip(RoundedCornerShape(999.dp)),
+                                    color = if (status.isComplete) ForestGreen else StampTerracotta,
+                                    trackColor = colors.surfaceVariant,
+                                )
+                            }
+                            Spacer(modifier = Modifier.width(10.dp))
+                            when {
+                                status.canClaim -> {
+                                    Button(
+                                        onClick = { onClaimMission(m) },
+                                        modifier = Modifier
+                                            .height(48.dp)
+                                            .testTag("claim_mission_${m.id}"),
+                                        shape = RoundedCornerShape(10.dp),
+                                        contentPadding = PaddingValues(horizontal = 12.dp),
+                                        colors = ButtonDefaults.buttonColors(
+                                            containerColor = ForestGreen,
+                                            contentColor = OnAccentLight,
+                                        ),
+                                    ) {
+                                        Text(
+                                            text = "Claim",
+                                            style = MaterialTheme.typography.labelMedium,
+                                            fontWeight = FontWeight.Bold,
+                                        )
+                                    }
+                                }
+                                status.claimed -> {
+                                    Surface(
+                                        shape = RoundedCornerShape(999.dp),
+                                        color = ForestGreen.copy(alpha = 0.16f),
+                                        border = BorderStroke(1.dp, ForestGreen),
+                                    ) {
+                                        Text(
+                                            text = "Claimed ✓",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontWeight = FontWeight.Bold,
+                                            color = ForestGreen,
+                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                                        )
+                                    }
+                                }
+                                else -> {
+                                    Text(
+                                        text = "${(pct * 100).toInt()}%",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        color = colors.onSurfaceVariant,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
 private fun PracticeRegionSection(
     regions: List<String>,
     selectedRegion: String,
     popularityFilter: PopularityFilter,
     stampedCount: Int,
     weakestCount: Int,
+    unstampedCount: Int,
     onSelectRegion: (String) -> Unit,
     onSelectPopularityFilter: (PopularityFilter) -> Unit,
     onPlayPractice: (String?) -> Unit,
     onPlayWeakestCards: () -> Unit,
+    onPlayUnstampedExplorer: () -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
     Surface(
@@ -1292,6 +1486,31 @@ private fun PracticeRegionSection(
                     }
                 }
             }
+
+            Spacer(modifier = Modifier.height(8.dp))
+
+            OutlinedButton(
+                onClick = onPlayUnstampedExplorer,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(48.dp)
+                    .testTag("play_unstamped_explorer_button"),
+                shape = RoundedCornerShape(12.dp),
+                contentPadding = PaddingValues(horizontal = 12.dp),
+                border = BorderStroke(1.dp, ForestGreen.copy(alpha = 0.7f)),
+                colors = ButtonDefaults.outlinedButtonColors(containerColor = ForestGreen.copy(alpha = 0.08f)),
+            ) {
+                Icon(Icons.Filled.Public, contentDescription = null, tint = ForestGreen, modifier = Modifier.size(16.dp))
+                Spacer(modifier = Modifier.width(6.dp))
+                Text(
+                    text = if (unstampedCount > 0) "Unstamped Explorer · $unstampedCount new left" else "Unstamped Explorer · All cards stamped!",
+                    color = colors.secondary,
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
         }
     }
 }
@@ -1421,6 +1640,7 @@ private fun ExpeditionsAndModesSection(
     useMiles: Boolean,
     weeklyTourneyNumber: Int,
     weeklyBestScore: Int,
+    journeyBestScores: Map<String, Int>,
     onPlaySurvival: () -> Unit,
     onResumeSurvival: () -> Unit,
     onPlayWeeklyTournament: () -> Unit,
@@ -1613,6 +1833,7 @@ private fun ExpeditionsAndModesSection(
 
             Spacer(modifier = Modifier.height(14.dp))
 
+            val conqueredCount = JourneyExpedition.entries.count { (journeyBestScores[it.id] ?: 0) > 0 }
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -1620,7 +1841,10 @@ private fun ExpeditionsAndModesSection(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.weight(1f),
+                ) {
                     Icon(
                         imageVector = Icons.Filled.FlightTakeoff,
                         contentDescription = null,
@@ -1633,8 +1857,17 @@ private fun ExpeditionsAndModesSection(
                         style = MaterialTheme.typography.labelLarge,
                         fontWeight = FontWeight.Bold,
                         color = colors.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
                 }
+                Text(
+                    text = "$conqueredCount/${JourneyExpedition.entries.size} conquered",
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = if (conqueredCount > 0) ForestGreen else colors.onSurfaceVariant,
+                    maxLines = 1,
+                )
             }
 
             Spacer(modifier = Modifier.height(10.dp))
@@ -1644,18 +1877,40 @@ private fun ExpeditionsAndModesSection(
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 items(JourneyExpedition.entries, key = { it.id }) { expedition ->
+                    val bestScore = journeyBestScores[expedition.id] ?: 0
+                    val conquered = bestScore > 0
                     Surface(
                         modifier = Modifier
-                            .width(164.dp)
+                            .width(172.dp)
                             .clip(RoundedCornerShape(14.dp))
                             .clickable { onPlayJourney(expedition) }
                             .testTag("journey_${expedition.id}"),
                         shape = RoundedCornerShape(14.dp),
-                        color = colors.background,
-                        border = BorderStroke(1.dp, colors.outline),
+                        color = if (conquered) ForestGreen.copy(alpha = 0.09f) else colors.background,
+                        border = BorderStroke(1.dp, if (conquered) ForestGreen else colors.outline),
                     ) {
                         Column(modifier = Modifier.padding(12.dp)) {
-                            Text(expedition.emoji, style = MaterialTheme.typography.headlineSmall)
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(expedition.emoji, style = MaterialTheme.typography.headlineSmall)
+                                if (conquered) {
+                                    Surface(
+                                        shape = RoundedCornerShape(999.dp),
+                                        color = ForestGreen,
+                                    ) {
+                                        Text(
+                                            text = "✓ $bestScore",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontWeight = FontWeight.Bold,
+                                            color = OnAccentLight,
+                                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
+                                        )
+                                    }
+                                }
+                            }
                             Spacer(modifier = Modifier.height(4.dp))
                             Text(
                                 text = expedition.title,

@@ -21,9 +21,19 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectTransformGestures
+import androidx.compose.material3.minimumInteractiveComponentSize
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.IntSize
 import com.xx.wishyouwere.game.GeoMath
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CloudOff
@@ -81,6 +91,7 @@ fun PostcardVisual(
     wikiRepo: WikimediaPhotoRepository,
     showModeBadge: Boolean = true,
     allowPhotoCycle: Boolean = false,
+    enableZoom: Boolean = false,
     onMetaLoaded: (WikimediaPhotoMeta?) -> Unit = {},
     onSwitchToCartoon: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
@@ -90,6 +101,19 @@ fun PostcardVisual(
     var retryToken by remember(card.id, mode) { mutableIntStateOf(0) }
     var visualState by remember(card.id, mode, candidateIndex, retryToken) {
         mutableStateOf<VisualState>(VisualState.Loading)
+    }
+    var zoomScale by remember(card.id, mode, candidateIndex) { mutableFloatStateOf(1f) }
+    var zoomOffset by remember(card.id, mode, candidateIndex) { mutableStateOf(Offset.Zero) }
+    var boxSize by remember { mutableStateOf(IntSize.Zero) }
+
+    fun clampZoomOffset(raw: Offset, s: Float, size: IntSize): Offset {
+        if (s <= 1.01f || size.width == 0 || size.height == 0) return Offset.Zero
+        val maxX = ((s - 1f) * size.width) / 2f
+        val maxY = ((s - 1f) * size.height) / 2f
+        return Offset(
+            x = raw.x.coerceIn(-maxX, maxX),
+            y = raw.y.coerceIn(-maxY, maxY),
+        )
     }
 
     LaunchedEffect(card.id, mode, candidateIndex, retryToken) {
@@ -157,12 +181,57 @@ fun PostcardVisual(
 
             is VisualState.Ready -> {
                 val imageBmp = remember(state.bitmap) { state.bitmap.asImageBitmap() }
-                Image(
-                    bitmap = imageBmp,
-                    contentDescription = "Mystery postcard scene",
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize(),
-                )
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .clipToBounds()
+                        .onSizeChanged { boxSize = it }
+                        .then(
+                            if (enableZoom) {
+                                Modifier
+                                    .pointerInput(card.id, mode, candidateIndex) {
+                                        detectTransformGestures { _, pan, zoom, _ ->
+                                            val nextScale = (zoomScale * zoom).coerceIn(1f, 4.0f)
+                                            zoomScale = nextScale
+                                            zoomOffset = clampZoomOffset(zoomOffset + pan, nextScale, boxSize)
+                                        }
+                                    }
+                                    .pointerInput(card.id, mode, candidateIndex) {
+                                        detectTapGestures(
+                                            onDoubleTap = { tap ->
+                                                if (zoomScale > 1.15f) {
+                                                    zoomScale = 1f
+                                                    zoomOffset = Offset.Zero
+                                                } else {
+                                                    val nextScale = 2.4f
+                                                    val cx = boxSize.width / 2f
+                                                    val cy = boxSize.height / 2f
+                                                    val raw = Offset((cx - tap.x) * (nextScale - 1f), (cy - tap.y) * (nextScale - 1f))
+                                                    zoomScale = nextScale
+                                                    zoomOffset = clampZoomOffset(raw, nextScale, boxSize)
+                                                }
+                                            },
+                                        )
+                                    }
+                            } else {
+                                Modifier
+                            },
+                        ),
+                ) {
+                    Image(
+                        bitmap = imageBmp,
+                        contentDescription = "Mystery postcard scene",
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .graphicsLayer {
+                                scaleX = zoomScale
+                                scaleY = zoomScale
+                                translationX = zoomOffset.x
+                                translationY = zoomOffset.y
+                            },
+                    )
+                }
             }
 
             is VisualState.Error -> {
@@ -287,6 +356,47 @@ fun PostcardVisual(
                 ) {
                     Text(
                         text = "Photo ${readyMeta.candidateIndex + 1}/${readyMeta.totalCandidates}",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = OnAccentLight,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                    )
+                }
+            }
+        }
+
+        if (enableZoom && visualState is VisualState.Ready) {
+            if (zoomScale > 1.05f) {
+                Surface(
+                    onClick = {
+                        zoomScale = 1f
+                        zoomOffset = Offset.Zero
+                    },
+                    modifier = Modifier
+                        .align(Alignment.BottomStart)
+                        .padding(10.dp)
+                        .minimumInteractiveComponentSize()
+                        .testTag("postcard_zoom_reset_button"),
+                    shape = RoundedCornerShape(999.dp),
+                    color = Color(0xD9231E1A),
+                ) {
+                    Text(
+                        text = String.format(java.util.Locale.US, "🔍 %.1f× · Reset", zoomScale),
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = OnAccentLight,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                    )
+                }
+            } else {
+                Surface(
+                    modifier = Modifier
+                        .align(Alignment.BottomStart)
+                        .padding(10.dp),
+                    shape = RoundedCornerShape(999.dp),
+                    color = Color(0x99231E1A),
+                ) {
+                    Text(
+                        text = "🔍 Pinch / 2× tap to inspect",
                         style = MaterialTheme.typography.labelSmall,
                         color = OnAccentLight,
                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),

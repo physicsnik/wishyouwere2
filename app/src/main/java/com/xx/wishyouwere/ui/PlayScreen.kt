@@ -5,6 +5,7 @@ import android.net.Uri
 import android.os.Build
 import android.view.HapticFeedbackConstants
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
@@ -176,6 +177,9 @@ fun PlayScreen(
         label = "postcard_flip",
     )
 
+    val revealArcAnim = remember(card.id) { Animatable(0f) }
+    val revealExactPulseAnim = remember(card.id) { Animatable(0f) }
+
     // Preload the upcoming Wikimedia Commons photo while the player studies the current card
     LaunchedEffect(safeIndex, mode, deck) {
         if (mode == PostcardMode.WIKIMEDIA && safeIndex + 1 < deck.size) {
@@ -183,9 +187,31 @@ fun PlayScreen(
         }
     }
 
-    LaunchedEffect(isStamped) {
+    LaunchedEffect(isStamped, card.id) {
         if (isStamped) {
             isDrawerOpen = false
+            val isExact = Scoring.isExactPin(currentResult.score, isExpertMode)
+            launch {
+                revealArcAnim.snapTo(0f)
+                revealArcAnim.animateTo(
+                    targetValue = 1f,
+                    animationSpec = tween(durationMillis = 780, easing = FastOutSlowInEasing),
+                )
+            }
+            if (isExact) {
+                launch {
+                    revealExactPulseAnim.snapTo(0.02f)
+                    revealExactPulseAnim.animateTo(
+                        targetValue = 1f,
+                        animationSpec = tween(durationMillis = 920, easing = FastOutSlowInEasing),
+                    )
+                }
+            } else {
+                revealExactPulseAnim.snapTo(0f)
+            }
+        } else {
+            revealArcAnim.snapTo(0f)
+            revealExactPulseAnim.snapTo(0f)
         }
     }
 
@@ -280,13 +306,14 @@ fun PlayScreen(
             }
             lowFuel && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R -> {
                 view.performHapticFeedback(HapticFeedbackConstants.REJECT)
+                com.xx.wishyouwere.game.AudioEffects.playPostmarkStampSfx()
             }
             else -> {
                 view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                com.xx.wishyouwere.game.AudioEffects.playPostmarkStampSfx()
             }
         }
-        com.xx.wishyouwere.game.AudioEffects.playPostmarkStampSfx()
         onCardStamped(newRes, allDone)
     }
 
@@ -500,6 +527,7 @@ fun PlayScreen(
                                             wikiRepo = wikiRepo,
                                             showModeBadge = true,
                                             allowPhotoCycle = true,
+                                            enableZoom = !isStamped,
                                             onMetaLoaded = { currentPhotoMeta = it },
                                             onSwitchToCartoon = onSwitchToCartoon,
                                         )
@@ -646,8 +674,12 @@ fun PlayScreen(
                                 modifier = Modifier.fillMaxSize(),
                                 interactive = !isStamped,
                                 fitWorldInitially = true,
+                                showAtlasLabels = !isExpertMode,
+                                useMiles = useMiles,
                                 guessPin = if (isStamped) currentResult?.let { LatLon(it.guessLat, it.guessLon) } else selectedPin,
                                 targetPin = if (isStamped) LatLon(card.lat, card.lon) else null,
+                                arcProgress = if (isStamped) revealArcAnim.value else 1f,
+                                exactPinPulseProgress = if (isStamped) revealExactPulseAnim.value else 0f,
                                 hintRadarCenter = if (!isStamped) activeRadarCenter else null,
                                 hintRadarRadiusKm = ProgressiveHintHelper.RADAR_RADIUS_KM,
                                 onDropPin = { pin -> if (!isStamped) selectedPin = pin },
@@ -795,6 +827,7 @@ fun PlayScreen(
                                 wikiRepo = wikiRepo,
                                 showModeBadge = true,
                                 allowPhotoCycle = true,
+                                enableZoom = !isStamped,
                                 onMetaLoaded = { currentPhotoMeta = it },
                                 onSwitchToCartoon = onSwitchToCartoon,
                             )
@@ -1169,6 +1202,8 @@ fun PlayScreen(
                         WorldMapCanvas(
                             modifier = Modifier.fillMaxSize(),
                             interactive = true,
+                            showAtlasLabels = !isExpertMode,
+                            useMiles = useMiles,
                             guessPin = selectedPin,
                             hintRadarCenter = activeRadarCenter,
                             hintRadarRadiusKm = ProgressiveHintHelper.RADAR_RADIUS_KM,

@@ -2,6 +2,7 @@ package com.xx.wishyouwere.data
 
 import android.content.Context
 import com.xx.wishyouwere.ui.theme.AppThemeStyle
+import kotlinx.serialization.builtins.serializer
 import kotlinx.serialization.json.Json
 import java.time.LocalDate
 import java.time.temporal.ChronoUnit
@@ -496,6 +497,69 @@ class GameStorage(context: Context) {
         )
         prefs.edit().putString("custom_postcards_json", encoded).apply()
         return next
+    }
+
+    // --- Journey Expedition Campaign Tracking ---
+    fun loadJourneyBestScores(): Map<String, Int> {
+        val raw = prefs.getString("journey_best_scores_json", null) ?: return emptyMap()
+        return runCatching {
+            json.decodeFromString(
+                kotlinx.serialization.builtins.MapSerializer(
+                    String.serializer(),
+                    Int.serializer(),
+                ),
+                raw,
+            )
+        }.getOrDefault(emptyMap())
+    }
+
+    fun recordJourneyCompletion(expeditionId: String, totalScore: Int): Map<String, Int> {
+        val current = loadJourneyBestScores().toMutableMap()
+        val prev = current[expeditionId] ?: 0
+        current[expeditionId] = maxOf(prev, totalScore.coerceAtLeast(1))
+        val encoded = json.encodeToString(
+            kotlinx.serialization.builtins.MapSerializer(
+                String.serializer(),
+                Int.serializer(),
+            ),
+            current,
+        )
+        prefs.edit().putString("journey_best_scores_json", encoded).apply()
+        return current
+    }
+
+    // --- Weekly Explorer Missions ---
+    fun loadExplorerMissionState(weekKey: String): com.xx.wishyouwere.game.ExplorerMissionState {
+        val raw = prefs.getString("explorer_missions_$weekKey", null)
+            ?: return com.xx.wishyouwere.game.ExplorerMissionState(weekKey = weekKey)
+        return runCatching {
+            json.decodeFromString(com.xx.wishyouwere.game.ExplorerMissionState.serializer(), raw)
+        }.getOrDefault(com.xx.wishyouwere.game.ExplorerMissionState(weekKey = weekKey))
+    }
+
+    fun saveExplorerMissionState(state: com.xx.wishyouwere.game.ExplorerMissionState) {
+        val encoded = json.encodeToString(com.xx.wishyouwere.game.ExplorerMissionState.serializer(), state)
+        prefs.edit().putString("explorer_missions_${state.weekKey}", encoded).apply()
+    }
+
+    fun claimExplorerMission(
+        weekKey: String,
+        mission: com.xx.wishyouwere.game.ExplorerMissionType,
+    ): Triple<com.xx.wishyouwere.game.ExplorerMissionState, Int, Int> {
+        val current = loadExplorerMissionState(weekKey)
+        val prog = current.progressById[mission.id] ?: 0
+        if (prog < mission.target || current.claimedIds.contains(mission.id)) {
+            return Triple(current, getBonusTriviaPoints(), getStreakFreezes())
+        }
+        val updatedState = current.copy(claimedIds = current.claimedIds + mission.id)
+        saveExplorerMissionState(updatedState)
+        val nextPts = getBonusTriviaPoints() + mission.rewardPoints
+        val nextFreezes = (getStreakFreezes() + mission.rewardFreezes).coerceAtMost(MAX_STREAK_FREEZES)
+        prefs.edit()
+            .putInt("bonus_trivia_points", nextPts)
+            .putInt("streak_freezes", nextFreezes)
+            .apply()
+        return Triple(updatedState, nextPts, nextFreezes)
     }
 
     data class StreakUpdateResult(

@@ -24,6 +24,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.VpnKey
@@ -34,9 +35,11 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -81,6 +84,7 @@ fun DailySummaryScreen(
     milestoneBannerText: String? = null,
     leaderboardLabel: String = "🏆 View Daily Leaderboard",
     onOpenLeaderboard: (() -> Unit)? = null,
+    onRematchMisses: ((List<PostcardEntry>) -> Unit)? = null,
     onDone: () -> Unit,
 ) {
     val context = LocalContext.current
@@ -90,7 +94,14 @@ fun DailySummaryScreen(
     val totalScore = results.sumOf { it.score }
     val maxPerCard = if (isExpertMode) Scoring.MAX_EXPERT_CARD_SCORE else Scoring.MAX_CARD_SCORE
     val totalPossible = if (isSurvivalMode) results.size.coerceAtLeast(1) * maxPerCard else deck.size.coerceAtLeast(results.size).coerceAtLeast(1) * maxPerCard
-    val byId = deck.associateBy { it.id }
+    val byId = remember(deck) { deck.associateBy { it.id } }
+    val missedCards = remember(results, byId) {
+        results.filter { it.score < 750 }.mapNotNull { byId[it.cardId] }.distinctBy { it.id }
+    }
+
+    var selectedRowIdx by remember { mutableStateOf<Int?>(null) }
+    var focusTarget by remember { mutableStateOf<LatLon?>(null) }
+    var focusRequestKey by remember { mutableIntStateOf(0) }
 
     var showSurvivalCelebration by remember(isSurvivalCleared) { mutableStateOf(isSurvivalCleared) }
     LaunchedEffect(isSurvivalCleared) {
@@ -321,29 +332,69 @@ fun DailySummaryScreen(
 
         Spacer(modifier = Modifier.height(18.dp))
 
-        // Full-world summary arc / journey route map
-        if (isJourneyMode) {
+        // Interactive world summary arc / journey route map (tap any card row below to zoom & highlight)
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(bottom = 6.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
             Text(
-                text = "EXPEDITION FLIGHT ROUTE",
+                text = if (isJourneyMode) "EXPEDITION FLIGHT ROUTE · TAP STOP" else "FLIGHT LOG MAP · TAP ROW TO FOCUS",
                 style = MaterialTheme.typography.labelSmall,
-                color = colors.secondary,
+                color = if (isJourneyMode) colors.secondary else colors.onSurfaceVariant,
                 fontWeight = FontWeight.Bold,
-                modifier = Modifier
-                    .align(Alignment.Start)
-                    .padding(bottom = 6.dp),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
             )
+            if (selectedRowIdx != null) {
+                Surface(
+                    onClick = {
+                        selectedRowIdx = null
+                        focusTarget = null
+                        focusRequestKey++
+                    },
+                    modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .testTag("summary_map_show_all_button"),
+                    shape = RoundedCornerShape(999.dp),
+                    color = colors.surface,
+                    border = BorderStroke(1.dp, AmberGold),
+                ) {
+                    Text(
+                        text = "Show All",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = colors.onSurface,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                    )
+                }
+            }
         }
         Surface(
             modifier = Modifier
                 .fillMaxWidth()
                 .aspectRatio(GeoMath.MAP_ASPECT_RATIO),
             shape = RoundedCornerShape(14.dp),
-            border = BorderStroke(1.2.dp, colors.outline),
+            border = BorderStroke(1.2.dp, if (selectedRowIdx != null) AmberGold else colors.outline),
             shadowElevation = 2.dp,
         ) {
             WorldMapCanvas(
-                interactive = false,
+                interactive = true,
+                fitWorldInitially = true,
+                showAtlasLabels = true,
+                useMiles = useMiles,
                 extraArcs = arcs,
+                highlightedArcIndex = if (isJourneyMode) {
+                    selectedRowIdx?.coerceIn(0, (arcs.size - 1).coerceAtLeast(0))
+                } else {
+                    selectedRowIdx
+                },
+                focusTarget = focusTarget,
+                focusZoom = 3.6f,
+                focusRequestKey = focusRequestKey,
             )
         }
 
@@ -355,11 +406,24 @@ fun DailySummaryScreen(
         ) {
             results.forEachIndexed { idx, res ->
                 val card = byId[res.cardId]
+                val isSelected = selectedRowIdx == idx
                 Surface(
-                    modifier = Modifier.fillMaxWidth(),
+                    onClick = {
+                        if (isSelected) {
+                            selectedRowIdx = null
+                            focusTarget = null
+                        } else {
+                            selectedRowIdx = idx
+                            focusTarget = card?.let { LatLon(it.lat, it.lon) }
+                        }
+                        focusRequestKey++
+                    },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("summary_result_row_$idx"),
                     shape = RoundedCornerShape(14.dp),
-                    color = colors.surface,
-                    border = BorderStroke(1.dp, colors.outline),
+                    color = if (isSelected) AmberGold.copy(alpha = 0.12f) else colors.surface,
+                    border = BorderStroke(if (isSelected) 1.6.dp else 1.dp, if (isSelected) AmberGold else colors.outline),
                 ) {
                     Row(
                         modifier = Modifier
@@ -373,6 +437,7 @@ fun DailySummaryScreen(
                                 text = "${idx + 1}. ${card?.city ?: res.cardId}",
                                 style = MaterialTheme.typography.titleMedium,
                                 color = colors.onSurface,
+                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.SemiBold,
                             )
                             Text(
                                 text = "${card?.country ?: ""} · Off by ${Scoring.formatDistance(res.distanceKm, useMiles)}",
@@ -427,6 +492,32 @@ fun DailySummaryScreen(
             Icon(Icons.Filled.Share, contentDescription = null, modifier = Modifier.size(18.dp))
             Spacer(modifier = Modifier.width(8.dp))
             Text("Share Score", style = MaterialTheme.typography.labelLarge)
+        }
+
+        if (missedCards.isNotEmpty() && onRematchMisses != null) {
+            Spacer(modifier = Modifier.height(10.dp))
+            OutlinedButton(
+                onClick = { onRematchMisses(missedCards) },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(48.dp)
+                    .testTag("summary_rematch_misses_button"),
+                shape = RoundedCornerShape(12.dp),
+                contentPadding = PaddingValues(horizontal = 12.dp),
+                border = BorderStroke(1.2.dp, AmberGold),
+                colors = ButtonDefaults.outlinedButtonColors(containerColor = AmberGold.copy(alpha = 0.12f)),
+            ) {
+                Icon(Icons.Filled.Refresh, contentDescription = null, tint = colors.onSurface, modifier = Modifier.size(18.dp))
+                Spacer(modifier = Modifier.width(8.dp))
+                Text(
+                    text = "Rematch Misses (${missedCards.size} ${if (missedCards.size == 1) "card" else "cards"})",
+                    color = colors.onSurface,
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
         }
 
         if (!challengeSeedCode.isNullOrBlank()) {

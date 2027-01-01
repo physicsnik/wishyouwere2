@@ -30,11 +30,17 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import kotlin.math.roundToInt
+import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -83,6 +89,39 @@ fun RevealedPostcardBackContent(
 ) {
     val context = LocalContext.current
     val colors = MaterialTheme.colorScheme
+    val isExactPin = Scoring.isExactPin(result.score, isExpertMode)
+
+    // Smooth score roll-up + flight arc drawing + exact-pin golden pulse on reveal
+    val scoreAnim = remember(card.id, result.score) { Animatable(0f) }
+    val arcAnim = remember(card.id, result.guessLat, result.guessLon) { Animatable(0f) }
+    val exactPulseAnim = remember(card.id, isExactPin) { Animatable(0f) }
+
+    LaunchedEffect(card.id, result.score) {
+        launch {
+            scoreAnim.snapTo(0f)
+            scoreAnim.animateTo(
+                targetValue = result.score.toFloat(),
+                animationSpec = tween(durationMillis = 680, easing = FastOutSlowInEasing),
+            )
+        }
+        launch {
+            arcAnim.snapTo(0f)
+            arcAnim.animateTo(
+                targetValue = 1f,
+                animationSpec = tween(durationMillis = 780, easing = FastOutSlowInEasing),
+            )
+        }
+        if (isExactPin) {
+            launch {
+                exactPulseAnim.snapTo(0.02f)
+                exactPulseAnim.animateTo(
+                    targetValue = 1f,
+                    animationSpec = tween(durationMillis = 920, easing = FastOutSlowInEasing),
+                )
+            }
+        }
+    }
+    val displayedScore = scoreAnim.value.roundToInt()
 
     Column(
         modifier = modifier
@@ -141,7 +180,7 @@ fun RevealedPostcardBackContent(
                             color = colors.primary,
                         )
                         Text(
-                            text = "${result.score}",
+                            text = "$displayedScore",
                             style = MaterialTheme.typography.labelSmall,
                             color = colors.onSurface,
                         )
@@ -177,7 +216,7 @@ fun RevealedPostcardBackContent(
                 )
                 Spacer(modifier = Modifier.height(2.dp))
                 Text(
-                    text = "${result.score} / $maxCardScore pts",
+                    text = "$displayedScore / $maxCardScore pts",
                     style = MaterialTheme.typography.titleLarge,
                     fontWeight = FontWeight.Bold,
                     color = colors.onSurface,
@@ -192,7 +231,7 @@ fun RevealedPostcardBackContent(
 
         Spacer(modifier = Modifier.height(8.dp))
         LinearProgressIndicator(
-            progress = { (result.score / maxCardScore.toFloat()).coerceIn(0f, 1f) },
+            progress = { (scoreAnim.value / maxCardScore.toFloat()).coerceIn(0f, 1f) },
             modifier = Modifier
                 .fillMaxWidth()
                 .height(8.dp)
@@ -258,8 +297,11 @@ fun RevealedPostcardBackContent(
             ) {
                 WorldMapCanvas(
                     interactive = false,
+                    useMiles = useMiles,
                     guessPin = LatLon(result.guessLat, result.guessLon),
                     targetPin = LatLon(card.lat, card.lon),
+                    arcProgress = arcAnim.value,
+                    exactPinPulseProgress = if (isExactPin) exactPulseAnim.value else 0f,
                 )
             }
 

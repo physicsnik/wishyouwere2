@@ -59,6 +59,7 @@ import com.xx.wishyouwere.data.RoomStatus
 import com.xx.wishyouwere.data.WikimediaPhotoRepository
 import com.xx.wishyouwere.game.DeepLinkAction
 import com.xx.wishyouwere.game.DeepLinkRouter
+import com.xx.wishyouwere.game.ExplorerMissionsEngine
 import com.xx.wishyouwere.game.SurvivalRules
 import com.xx.wishyouwere.game.WeeklyTournament
 import com.xx.wishyouwere.notifications.DailyReminderScheduler
@@ -84,6 +85,7 @@ internal sealed class Screen {
         val isSpeedRun: Boolean = false,
         val isExpertMode: Boolean = false,
         val isJourneyMode: Boolean = false,
+        val journeyExpeditionId: String? = null,
         val isSurvivalMode: Boolean = false,
         val initialFuelKm: Double = SurvivalRules.INITIAL_FUEL_KM,
         val isWeeklyTournament: Boolean = false,
@@ -203,6 +205,8 @@ fun WishYouWereApp(
         mutableIntStateOf(storage.getWeeklyBestScore(currentWeekKey, selectedMode))
     }
     var customPostcards by remember { mutableStateOf(storage.loadCustomPostcards()) }
+    var journeyBestScores by remember { mutableStateOf(storage.loadJourneyBestScores()) }
+    var missionState by remember(currentWeekKey) { mutableStateOf(storage.loadExplorerMissionState(currentWeekKey)) }
     var modeState by remember(selectedMode) { mutableStateOf(storage.loadModeState(selectedMode)) }
     var isCloudSyncBusy by remember { mutableStateOf(false) }
     var onlineBusy by remember { mutableStateOf(false) }
@@ -283,6 +287,8 @@ fun WishYouWereApp(
         savedSurvivalSession = storage.loadSavedSurvivalSession(selectedMode)
         weeklyBestScore = storage.getWeeklyBestScore(currentWeekKey, selectedMode)
         customPostcards = storage.loadCustomPostcards()
+        journeyBestScores = storage.loadJourneyBestScores()
+        missionState = storage.loadExplorerMissionState(currentWeekKey)
         modeState = storage.loadModeState(selectedMode)
         WishYouWereWidgetProvider.refreshAll(context)
     }
@@ -381,6 +387,8 @@ fun WishYouWereApp(
                         weeklyTourneyNumber = weeklyTourneyNumber,
                         weeklyBestScore = weeklyBestScore,
                         customPostcardsCount = customPostcards.size,
+                        explorerMissions = ExplorerMissionsEngine.evaluate(missionState),
+                        journeyBestScores = journeyBestScores,
                         signedInDisplayName = currentUser?.displayName ?: currentUser?.email,
                         isCloudSyncBusy = isCloudSyncBusy,
                         currentThemeStyle = currentThemeStyle,
@@ -462,6 +470,19 @@ fun WishYouWereApp(
                             )
                         },
                         onOpenLeaderboard = { screen = Screen.DailyLeaderboard },
+                        onClaimExplorerMission = { mission ->
+                            val (nextMissionState, nextPts, nextFreezes) = storage.claimExplorerMission(currentWeekKey, mission)
+                            missionState = nextMissionState
+                            bonusTriviaPoints = nextPts
+                            streakFreezes = nextFreezes
+                            com.xx.wishyouwere.game.AudioEffects.playAchievementSfx()
+                            val freezeMsg = if (mission.rewardFreezes > 0) " + ${mission.rewardFreezes} ❄️" else ""
+                            Toast.makeText(
+                                context,
+                                "Mission Complete! +${mission.rewardPoints} Passport pts$freezeMsg 🎖️",
+                                Toast.LENGTH_SHORT,
+                            ).show()
+                        },
                         onPlayPractice = { region ->
                             val practiceDeck = repo.practiceDeckByRegion(selectedMode, region, count = 5, filter = popularityFilter)
                             screen = Screen.Play(
@@ -484,6 +505,18 @@ fun WishYouWereApp(
                                 issueNumber = null,
                                 dateIso = todayIso,
                                 title = "🎯 Review Misses",
+                            )
+                        },
+                        onPlayUnstampedExplorer = {
+                            val deck = repo.unstampedExplorerDeck(selectedMode, modeState.album, count = 5, filter = popularityFilter)
+                            screen = Screen.Play(
+                                deck = deck,
+                                startIndex = 0,
+                                initialResults = emptyList(),
+                                isDaily = false,
+                                issueNumber = null,
+                                dateIso = todayIso,
+                                title = "🧭 Unstamped Explorer",
                             )
                         },
                         onPlayThemedDeck = { pack ->
@@ -522,6 +555,7 @@ fun WishYouWereApp(
                                 dateIso = todayIso,
                                 title = "${expedition.emoji} ${expedition.title}",
                                 isJourneyMode = true,
+                                journeyExpeditionId = expedition.id,
                             )
                         },
                         onPlaySurvival = {
@@ -698,6 +732,11 @@ fun WishYouWereApp(
                             },
                             onHotStreakBonus = { streakCount, bonusPts ->
                                 bonusTriviaPoints = storage.recordHotStreakBonus(bonusPts)
+                                val nextMission = ExplorerMissionsEngine.applyHotStreak(missionState)
+                                if (nextMission != missionState) {
+                                    missionState = nextMission
+                                    storage.saveExplorerMissionState(nextMission)
+                                }
                                 Toast.makeText(context, "🔥 First-Class Streak ×$streakCount · +$bonusPts Passport pts!", Toast.LENGTH_SHORT).show()
                             },
                             onSurvivalProgressChanged = { nextIdx, updatedResults, remFuel ->
@@ -752,6 +791,19 @@ fun WishYouWereApp(
                                 } else {
                                     modeState = storage.recordPracticeStamp(selectedMode, result, s.dateIso)
                                 }
+                                val stampedCard = s.deck.firstOrNull { it.id == result.cardId }
+                                if (stampedCard != null) {
+                                    val nextMission = ExplorerMissionsEngine.applyStampedCard(
+                                        state = missionState,
+                                        card = stampedCard,
+                                        score = result.score,
+                                        isExpertMode = s.isExpertMode,
+                                    )
+                                    if (nextMission != missionState) {
+                                        missionState = nextMission
+                                        storage.saveExplorerMissionState(nextMission)
+                                    }
+                                }
                             },
                             onFinishDeck = { finalResults ->
                                 if (roomCode != null) {
@@ -797,6 +849,12 @@ fun WishYouWereApp(
                                             survivalBonusAwarded = SurvivalRules.SURVIVAL_COMPLETE_BONUS_POINTS
                                             survivalFreezesAwarded = SurvivalRules.SURVIVAL_COMPLETE_FREEZE_REWARD
                                         }
+                                    }
+                                    if (s.isJourneyMode && s.journeyExpeditionId != null && finalResults.size >= s.deck.size) {
+                                        journeyBestScores = storage.recordJourneyCompletion(
+                                            expeditionId = s.journeyExpeditionId,
+                                            totalScore = finalResults.sumOf { it.score },
+                                        )
                                     }
                                     if (s.isWeeklyTournament && finalResults.isNotEmpty()) {
                                         val total = finalResults.sumOf { it.score }
@@ -853,6 +911,17 @@ fun WishYouWereApp(
                             s.isWeeklyTournament -> ({ screen = Screen.WeeklyLeaderboard })
                             s.issueNumber != null -> ({ screen = Screen.DailyLeaderboard })
                             else -> null
+                        },
+                        onRematchMisses = { missedCards ->
+                            screen = Screen.Play(
+                                deck = missedCards,
+                                startIndex = 0,
+                                initialResults = emptyList(),
+                                isDaily = false,
+                                issueNumber = null,
+                                dateIso = todayIso,
+                                title = "🔁 Rematch Misses",
+                            )
                         },
                         onDone = { screen = Screen.Home },
                     )

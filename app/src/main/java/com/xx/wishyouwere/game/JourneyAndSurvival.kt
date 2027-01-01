@@ -47,6 +47,34 @@ enum class JourneyExpedition(
         subtitle = "7 stops · South to North",
         seedCountries = listOf("Argentina", "Chile", "Peru", "Colombia", "Costa Rica", "Mexico", "Canada"),
     ),
+    NORDIC_FRONTIER(
+        id = "nordic_frontier",
+        title = "Nordic Frontier",
+        emoji = "❄️",
+        subtitle = "7 stops · Fjords & northern lights",
+        seedCountries = listOf("Iceland", "Norway", "Sweden", "Finland", "Denmark", "United Kingdom", "Canada"),
+    ),
+    GREAT_RIVERS(
+        id = "great_rivers",
+        title = "Great Rivers",
+        emoji = "🌊",
+        subtitle = "7 stops · Nile to Amazon",
+        seedCountries = listOf("Egypt", "France", "Germany", "Austria", "India", "China", "Brazil"),
+    ),
+    AFRICAN_SAFARI(
+        id = "african_safari",
+        title = "African Horizon",
+        emoji = "🦁",
+        subtitle = "7 stops · Atlas to Cape",
+        seedCountries = listOf("Morocco", "Egypt", "Kenya", "Tanzania", "South Africa", "Namibia", "Madagascar"),
+    ),
+    ISLAND_HOPPING(
+        id = "island_hopping",
+        title = "Island Hopping",
+        emoji = "🏝️",
+        subtitle = "7 stops · Across the seas",
+        seedCountries = listOf("Greece", "Iceland", "Japan", "Indonesia", "Australia", "New Zealand", "Cuba"),
+    ),
 }
 
 object SurvivalRules {

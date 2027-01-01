@@ -828,6 +828,162 @@ class GameLogicTest {
         assertEquals(1, mastery[1].stampedCount)
         assertEquals(2, mastery[1].totalCount)
     }
+
+    @Test
+    fun testHighResAtlasFeaturesAndProgressiveZoom() {
+        val json = kotlinx.serialization.json.Json { ignoreUnknownKeys = true }
+        val assetsRoot = listOf(
+            java.io.File("src/main/assets"),
+            java.io.File("app/src/main/assets"),
+        ).firstOrNull { it.isDirectory }
+            ?: error("Assets directory not found")
+
+        val atlasFile = java.io.File(assetsRoot, "map_atlas_features.json")
+        assertTrue("map_atlas_features.json must exist in assets", atlasFile.exists())
+        val atlas = json.decodeFromString(
+            com.xx.wishyouwere.data.MapAtlasData.serializer(),
+            atlasFile.readText(),
+        )
+        assertTrue("Expected >= 200 country labels, got ${atlas.countries.size}", atlas.countries.size >= 200)
+        assertTrue("Expected >= 400 major cities, got ${atlas.cities.size}", atlas.cities.size >= 400)
+
+        // All atlas coordinates must lie within GeoMath map bounds
+        atlas.countries.forEach { c ->
+            assertTrue("Country ${c.name} lat out of bounds", c.lat in GeoMath.LAT_MIN..GeoMath.LAT_MAX)
+            assertTrue("Country ${c.name} lon out of bounds", c.lon in GeoMath.LON_MIN..GeoMath.LON_MAX)
+        }
+        atlas.cities.forEach { city ->
+            assertTrue("City ${city.name} lat out of bounds", city.lat in GeoMath.LAT_MIN..GeoMath.LAT_MAX)
+            assertTrue("City ${city.name} lon out of bounds", city.lon in GeoMath.LON_MIN..GeoMath.LON_MAX)
+        }
+
+        // Major anchor cities must be present
+        val cityNames = atlas.cities.map { it.name }.toSet()
+        listOf("Tokyo", "Paris", "London", "New York", "Rome", "Cairo", "Sydney").forEach { expected ->
+            assertTrue("Expected major city $expected in atlas", expected in cityNames)
+        }
+
+        // Progressive zoom reveal must increase detail monotonically
+        val z1 = com.xx.wishyouwere.data.MapAtlasRepository.visibleCitiesForZoom(atlas.cities, 1.0f)
+        val z2 = com.xx.wishyouwere.data.MapAtlasRepository.visibleCitiesForZoom(atlas.cities, 2.0f)
+        val z4 = com.xx.wishyouwere.data.MapAtlasRepository.visibleCitiesForZoom(atlas.cities, 4.0f)
+        val z6 = com.xx.wishyouwere.data.MapAtlasRepository.visibleCitiesForZoom(atlas.cities, 6.0f)
+        assertTrue(z1.isEmpty())
+        assertTrue(z2.isNotEmpty() && z2.all { it.tier == 1 })
+        assertTrue(z4.size > z2.size && z4.all { it.tier <= 2 })
+        assertEquals(atlas.cities.size, z6.size)
+        assertTrue(com.xx.wishyouwere.ui.components.MAX_MAP_ZOOM >= 16.0f)
+    }
+
+    @Test
+    fun testScaleBarSpecComputation() {
+        val (barPxHigh, labelHigh) = com.xx.wishyouwere.ui.components.computeScaleBarSpec(
+            kmPerPx = 0.5,
+            maxBarPx = 120f,
+            useMiles = false,
+        )
+        assertTrue("Expected barPx <= 120f, got $barPxHigh", barPxHigh in 10f..120f)
+        assertEquals("50 km", labelHigh)
+
+        val (barPxLow, labelLow) = com.xx.wishyouwere.ui.components.computeScaleBarSpec(
+            kmPerPx = 25.0,
+            maxBarPx = 120f,
+            useMiles = false,
+        )
+        assertTrue("Expected barPx <= 120f, got $barPxLow", barPxLow in 10f..120f)
+        assertEquals("2000 km", labelLow)
+
+        val (barPxMiles, labelMiles) = com.xx.wishyouwere.ui.components.computeScaleBarSpec(
+            kmPerPx = 2.0,
+            maxBarPx = 100f,
+            useMiles = true,
+        )
+        assertTrue("Expected barPx <= 100f, got $barPxMiles", barPxMiles in 10f..100f)
+        assertTrue("Expected miles suffix in $labelMiles", labelMiles.endsWith(" mi"))
+    }
+
+    @Test
+    fun testExplorerMissionsDeterministicAndProgressUpdates() {
+        val weekKey = "2027-W01"
+        val m1 = ExplorerMissionsEngine.weeklyMissionsForKey(weekKey)
+        val m2 = ExplorerMissionsEngine.weeklyMissionsForKey(weekKey)
+        assertEquals(3, m1.size)
+        assertEquals(m1, m2)
+        assertEquals(3, m1.toSet().size)
+
+        var state = ExplorerMissionState(weekKey = weekKey)
+        val paris = com.xx.wishyouwere.data.PostcardEntry(
+            id = "fr-paris",
+            city = "Paris",
+            country = "France",
+            iso2 = "FR",
+            lat = 48.85,
+            lon = 2.35,
+            continent = "Europe",
+        )
+        // Stamp 10 exact pins in Europe -> any active regional/volume/exact mission for Europe/volume/exact progresses cleanly
+        repeat(10) {
+            state = ExplorerMissionsEngine.applyStampedCard(state, paris, score = 1000, isExpertMode = false)
+        }
+        state = ExplorerMissionsEngine.applyHotStreak(state)
+
+        val statuses = ExplorerMissionsEngine.evaluate(state)
+        assertEquals(3, statuses.size)
+        statuses.forEach { st ->
+            assertTrue("Progress must not exceed target", st.progress <= st.mission.target)
+            if (st.mission == ExplorerMissionType.STAMP_8 ||
+                st.mission == ExplorerMissionType.HIGH_ACCURACY_5 ||
+                st.mission == ExplorerMissionType.EXACT_PINS_2 ||
+                st.mission == ExplorerMissionType.HOT_STREAK_1 ||
+                st.mission == ExplorerMissionType.VISIT_EUROPE_3
+            ) {
+                assertTrue("Expected ${st.mission.id} to be complete", st.isComplete)
+                assertTrue("Expected ${st.mission.id} to be claimable", st.canClaim)
+            }
+        }
+    }
+
+    @Test
+    fun testExpandedEightJourneyExpeditions() {
+        val expeditions = JourneyExpedition.entries
+        assertEquals(8, expeditions.size)
+        assertEquals(8, expeditions.map { it.id }.toSet().size)
+        expeditions.forEach { exp ->
+            assertEquals("Expedition ${exp.id} must have 7 country stops", 7, exp.seedCountries.size)
+            assertTrue(exp.title.isNotBlank())
+            assertTrue(exp.subtitle.isNotBlank())
+        }
+    }
+
+    @Test
+    fun testUnstampedExplorerDeckPrioritizesUnvisitedCards() {
+        val cards = listOf(
+            com.xx.wishyouwere.data.PostcardEntry("c1", city = "Paris", country = "France", iso2 = "FR", lat = 48.8, lon = 2.3, continent = "Europe"),
+            com.xx.wishyouwere.data.PostcardEntry("c2", city = "Rome", country = "Italy", iso2 = "IT", lat = 41.9, lon = 12.5, continent = "Europe"),
+            com.xx.wishyouwere.data.PostcardEntry("c3", city = "Tokyo", country = "Japan", iso2 = "JP", lat = 35.6, lon = 139.6, continent = "Asia"),
+            com.xx.wishyouwere.data.PostcardEntry("c4", city = "Cairo", country = "Egypt", iso2 = "EG", lat = 30.0, lon = 31.2, continent = "Africa"),
+            com.xx.wishyouwere.data.PostcardEntry("c5", city = "Lima", country = "Peru", iso2 = "PE", lat = -12.0, lon = -77.0, continent = "South America"),
+            com.xx.wishyouwere.data.PostcardEntry("c6", city = "Sydney", country = "Australia", iso2 = "AU", lat = -33.8, lon = 151.2, continent = "Oceania"),
+        )
+        val album = mapOf(
+            "c1" to com.xx.wishyouwere.data.AlbumRecord("c1", "cartoon", bestScore = 950, bestDistanceKm = 15.0, lastPlayedDate = "2027-01-01"),
+            "c2" to com.xx.wishyouwere.data.AlbumRecord("c2", "cartoon", bestScore = 880, bestDistanceKm = 90.0, lastPlayedDate = "2027-01-01"),
+            "c3" to com.xx.wishyouwere.data.AlbumRecord("c3", "cartoon", bestScore = 910, bestDistanceKm = 60.0, lastPlayedDate = "2027-01-01"),
+        )
+
+        assertEquals(3, com.xx.wishyouwere.data.PostcardRepository.unstampedCardsCount(cards, album))
+
+        val deck = com.xx.wishyouwere.data.PostcardRepository.buildUnstampedExplorerDeck(
+            cards = cards,
+            album = album,
+            count = 5,
+            filter = com.xx.wishyouwere.data.PopularityFilter.BALANCED,
+            random = kotlin.random.Random(42L),
+        )
+        assertEquals(5, deck.size)
+        // First 3 cards must be the 3 unstamped destinations (c4, c5, c6)
+        assertEquals(setOf("c4", "c5", "c6"), deck.take(3).map { it.id }.toSet())
+        // All 5 must be distinct
+        assertEquals(5, deck.map { it.id }.toSet().size)
+    }
 }
-
-
