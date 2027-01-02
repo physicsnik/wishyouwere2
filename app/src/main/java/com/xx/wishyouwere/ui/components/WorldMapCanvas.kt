@@ -1,46 +1,31 @@
 package com.xx.wishyouwere.ui.components
 
+import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Paint
-import android.graphics.RectF
 import android.graphics.Typeface
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectTransformGestures
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.CenterFocusStrong
 import androidx.compose.material.icons.filled.GridOn
-import androidx.compose.material.icons.filled.KeyboardArrowDown
-import androidx.compose.material.icons.filled.KeyboardArrowUp
-import androidx.compose.material.icons.filled.LocationCity
-import androidx.compose.material.icons.filled.MyLocation
 import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
-import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -51,11 +36,12 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
@@ -68,9 +54,9 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
-import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
@@ -109,6 +95,33 @@ fun footprintPinColor(bestScore: Int): Color = when {
 }
 
 /**
+ * Shared in-memory cache for the high-resolution base map bitmap so multiple map views
+ * (play drawer, revealed postcard back, summary, album) reuse a single decoded bitmap
+ * without redundant memory allocations or OOM spikes during card flips.
+ */
+private object WorldMapBitmapCache {
+    @Volatile
+    private var cached: ImageBitmap? = null
+
+    fun loadOrGet(context: Context): ImageBitmap? {
+        cached?.let { return it }
+        synchronized(this) {
+            cached?.let { return it }
+            val decoded = runCatching {
+                val opts = BitmapFactory.Options().apply { inPreferredConfig = Bitmap.Config.RGB_565 }
+                context.applicationContext.assets.open("world_map.webp").use {
+                    BitmapFactory.decodeStream(it, null, opts)?.asImageBitmap()
+                }
+            }.getOrNull()
+            if (decoded != null) {
+                cached = decoded
+            }
+            return decoded
+        }
+    }
+}
+
+/**
  * Returns the primary radar center X plus any wrapped X centers shifted by ±mapWidth
  * when the radar ellipse crosses the East (+180°) or West (-180°) edge of the equirectangular map.
  */
@@ -130,18 +143,6 @@ fun computeRadarWrappedCentersX(
 }
 
 /**
- * Nudges a pin by (dLat, dLon) degrees while clamping latitude to map bounds
- * and wrapping longitude seamlessly across the ±180° antimeridian.
- */
-fun nudgeLatLon(pin: LatLon, dLat: Double, dLon: Double): LatLon {
-    val nextLat = (pin.lat + dLat).coerceIn(GeoMath.LAT_MIN, GeoMath.LAT_MAX)
-    var nextLon = pin.lon + dLon
-    while (nextLon > 180.0) nextLon -= 360.0
-    while (nextLon < -180.0) nextLon += 360.0
-    return LatLon(lat = nextLat, lon = nextLon)
-}
-
-/**
  * Computes a clean vintage cartographic scale bar width (in pixels) and label (e.g. "100 km" or "50 mi")
  * given the horizontal km-per-pixel at the viewport center latitude.
  */
@@ -151,11 +152,12 @@ fun computeScaleBarSpec(
     useMiles: Boolean = false,
 ): Pair<Float, String> {
     if (kmPerPx <= 0.0 || maxBarPx <= 12f) return 48f to if (useMiles) "100 mi" else "100 km"
+    val safeMaxPx = maxBarPx.coerceAtLeast(24f)
     val unitPerPx = if (useMiles) kmPerPx * 0.621371 else kmPerPx
-    val maxUnits = unitPerPx * maxBarPx
+    val maxUnits = unitPerPx * safeMaxPx
     val steps = listOf(5, 10, 25, 50, 100, 250, 500, 1000, 2000, 5000)
     val chosen = steps.lastOrNull { it <= maxUnits } ?: steps.first()
-    val widthPx = (chosen / unitPerPx).toFloat().coerceIn(24f, maxBarPx)
+    val widthPx = (chosen / unitPerPx).toFloat().coerceIn(24f, safeMaxPx)
     val label = if (useMiles) "$chosen mi" else "$chosen km"
     return widthPx to label
 }
@@ -185,23 +187,20 @@ fun WorldMapCanvas(
     onStampedPinTap: ((String) -> Unit)? = null,
 ) {
     val context = LocalContext.current
-    val view = androidx.compose.ui.platform.LocalView.current
+    val view = LocalView.current
     val haptic = LocalHapticFeedback.current
-    val density = androidx.compose.ui.platform.LocalDensity.current
+    val density = LocalDensity.current
     val pinHitRadiusPx = remember(density) { with(density) { 28.dp.toPx() } }
-    var mapBitmap by remember { mutableStateOf<Bitmap?>(null) }
+    var imgBmp by remember { mutableStateOf<ImageBitmap?>(null) }
     var atlasData by remember { mutableStateOf(MapAtlasData()) }
 
     LaunchedEffect(Unit) {
         val loaded = withContext(Dispatchers.IO) {
-            val bmp = runCatching {
-                val opts = BitmapFactory.Options().apply { inPreferredConfig = Bitmap.Config.RGB_565 }
-                context.assets.open("world_map.webp").use { BitmapFactory.decodeStream(it, null, opts) }
-            }.getOrNull()
+            val bmp = WorldMapBitmapCache.loadOrGet(context)
             val atlas = MapAtlasRepository.load(context)
             bmp to atlas
         }
-        mapBitmap = loaded.first
+        imgBmp = loaded.first
         atlasData = loaded.second
     }
 
@@ -210,12 +209,6 @@ fun WorldMapCanvas(
     var initializedFit by remember { mutableStateOf(false) }
     var offset by remember { mutableStateOf(Offset.Zero) }
     var showGrid by remember { mutableStateOf(false) }
-    var precisionLoupeEnabled by remember { mutableStateOf(true) }
-    var labelsVisible by remember(showAtlasLabels) { mutableStateOf(showAtlasLabels) }
-    var snappedCityName by remember { mutableStateOf<String?>(null) }
-
-    // Floating pin magnifier state during long-press fine adjustment
-    var loupeLatLon by remember { mutableStateOf<LatLon?>(null) }
 
     val scaleBarTextPaint = remember(density) {
         Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -223,65 +216,6 @@ fun WorldMapCanvas(
             textSize = with(density) { 9.5f * density.density }
             typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
             textAlign = Paint.Align.CENTER
-        }
-    }
-
-    // Pre-allocated native Paints for crisp vector typography at up to 16x zoom
-    val countryFillPaint = remember(density) {
-        Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = android.graphics.Color.argb(175, 78, 67, 54)
-            textSize = with(density) { 9.5f * density.density }
-            typeface = Typeface.create(Typeface.SERIF, Typeface.BOLD)
-            textAlign = Paint.Align.CENTER
-            letterSpacing = 0.14f
-        }
-    }
-    val countryHaloPaint = remember(density) {
-        Paint(countryFillPaint).apply {
-            style = Paint.Style.STROKE
-            strokeWidth = with(density) { 2.6f * density.density }
-            strokeJoin = Paint.Join.ROUND
-            color = android.graphics.Color.argb(215, 245, 237, 219)
-        }
-    }
-    val capitalFillPaint = remember(density) {
-        Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = android.graphics.Color.argb(235, 38, 30, 24)
-            textSize = with(density) { 10.5f * density.density }
-            typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
-            textAlign = Paint.Align.LEFT
-        }
-    }
-    val cityFillPaint = remember(density) {
-        Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = android.graphics.Color.argb(220, 56, 46, 38)
-            textSize = with(density) { 9.5f * density.density }
-            typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.NORMAL)
-            textAlign = Paint.Align.LEFT
-        }
-    }
-    val cityHaloPaint = remember(density) {
-        Paint(capitalFillPaint).apply {
-            style = Paint.Style.STROKE
-            strokeWidth = with(density) { 2.8f * density.density }
-            strokeJoin = Paint.Join.ROUND
-            color = android.graphics.Color.argb(230, 250, 245, 232)
-        }
-    }
-    val loupeCityFillPaint = remember(density) {
-        Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = android.graphics.Color.argb(235, 34, 26, 20)
-            textSize = with(density) { 8.5f * density.density }
-            typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
-            textAlign = Paint.Align.LEFT
-        }
-    }
-    val loupeCityHaloPaint = remember(density) {
-        Paint(loupeCityFillPaint).apply {
-            style = Paint.Style.STROKE
-            strokeWidth = with(density) { 2.4f * density.density }
-            strokeJoin = Paint.Join.ROUND
-            color = android.graphics.Color.argb(235, 251, 246, 236)
         }
     }
 
@@ -353,7 +287,7 @@ fun WorldMapCanvas(
     val latestColoredPins by rememberUpdatedState(coloredStampedPins)
     val latestOnStampedPinTap by rememberUpdatedState(onStampedPinTap)
     val latestAtlasData by rememberUpdatedState(atlasData)
-    val latestLabelsVisible by rememberUpdatedState(labelsVisible)
+    val latestShowCityDots by rememberUpdatedState(showAtlasLabels)
     val citySnapRadiusPx = remember(density) { with(density) { 18.dp.toPx() } }
 
     LaunchedEffect(focusRequestKey, focusTarget, containerSize) {
@@ -366,8 +300,6 @@ fun WorldMapCanvas(
             }
         }
     }
-
-    val imgBmp = remember(mapBitmap) { mapBitmap?.asImageBitmap() }
 
     Box(
         modifier = modifier
@@ -461,10 +393,9 @@ fun WorldMapCanvas(
                                     }
 
                                     val cb = latestOnDropPin ?: return@detectTapGestures
-                                    // Optional magnetic city-dot snap when city labels are visible (disabled in Expert Mode)
+                                    // Subtle magnetic snap to unlabeled major city dots when zoomed in (disabled in Expert Mode)
                                     var chosenLatLon: LatLon? = null
-                                    var snappedName: String? = null
-                                    if (latestLabelsVisible && latestAtlasData.cities.isNotEmpty()) {
+                                    if (latestShowCityDots && latestAtlasData.cities.isNotEmpty()) {
                                         val effZoom = drawW / size.width.toFloat().coerceAtLeast(1f)
                                         val visibleCities = MapAtlasRepository.visibleCitiesForZoom(latestAtlasData.cities, effZoom)
                                         var bestCityDistSq = citySnapRadiusPx * citySnapRadiusPx
@@ -478,50 +409,16 @@ fun WorldMapCanvas(
                                             if (dSq <= bestCityDistSq) {
                                                 bestCityDistSq = dSq
                                                 chosenLatLon = LatLon(city.lat, city.lon)
-                                                snappedName = city.name
                                             }
                                         }
                                     }
                                     val ll = chosenLatLon ?: screenToLatLon(tap, size, latestScale, latestOffset)
                                     if (ll != null) {
-                                        snappedCityName = snappedName
                                         view.performHapticFeedback(android.view.HapticFeedbackConstants.CLOCK_TICK)
                                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                         com.xx.wishyouwere.game.AudioEffects.playPinDropSfx()
                                         cb(ll)
                                     }
-                                },
-                            )
-                        }
-                        .pointerInput(Unit) {
-                            detectDragGesturesAfterLongPress(
-                                onDragStart = { startOffset ->
-                                    val cb = latestOnDropPin ?: return@detectDragGesturesAfterLongPress
-                                    val ll = screenToLatLon(startOffset, latestSize, latestScale, latestOffset)
-                                    if (ll != null) {
-                                        snappedCityName = null
-                                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                        loupeLatLon = ll
-                                        cb(ll)
-                                    }
-                                },
-                                onDrag = { change, _ ->
-                                    val cb = latestOnDropPin ?: return@detectDragGesturesAfterLongPress
-                                    change.consume()
-                                    val ll = screenToLatLon(change.position, latestSize, latestScale, latestOffset)
-                                    if (ll != null) {
-                                        loupeLatLon = ll
-                                        cb(ll)
-                                    }
-                                },
-                                onDragEnd = {
-                                    if (loupeLatLon != null) {
-                                        com.xx.wishyouwere.game.AudioEffects.playPinDropSfx()
-                                    }
-                                    loupeLatLon = null
-                                },
-                                onDragCancel = {
-                                    loupeLatLon = null
                                 },
                             )
                         }
@@ -533,6 +430,8 @@ fun WorldMapCanvas(
         Canvas(modifier = Modifier.fillMaxSize()) {
             val cw = size.width
             val ch = size.height
+            if (cw <= 1f || ch <= 1f) return@Canvas
+
             val (baseW, baseH) = computeBaseSize(IntSize(cw.roundToInt(), ch.roundToInt()))
             val drawW = baseW * scale
             val drawH = baseH * scale
@@ -540,9 +439,10 @@ fun WorldMapCanvas(
             val top = (ch - drawH) / 2f + offset.y
             val effectiveZoom = drawW / cw.coerceAtLeast(1f)
 
-            if (imgBmp != null) {
+            val bitmap = imgBmp
+            if (bitmap != null) {
                 drawImage(
-                    image = imgBmp,
+                    image = bitmap,
                     dstOffset = IntOffset(left.roundToInt(), top.roundToInt()),
                     dstSize = IntSize(drawW.roundToInt().coerceAtLeast(1), drawH.roundToInt().coerceAtLeast(1)),
                 )
@@ -582,100 +482,25 @@ fun WorldMapCanvas(
                 }
             }
 
-            // Dynamic scale-aware vector atlas overlay (countries + 520 major cities & capitals)
-            if (interactive && labelsVisible && (atlasData.countries.isNotEmpty() || atlasData.cities.isNotEmpty())) {
-                val occupied = ArrayList<RectF>(96)
-                val padPx = 3f * density.density
-                val nativeCanvas = drawContext.canvas.nativeCanvas
-
-                // 1. Major Cities & Capitals (prioritized so major cities always get crisp labels)
+            // Subtle unlabeled major city dots when zoomed in (no country names or city/capital text labels)
+            if (interactive && showAtlasLabels && atlasData.cities.isNotEmpty()) {
                 val visibleCities = MapAtlasRepository.visibleCitiesForZoom(atlasData.cities, effectiveZoom)
-                val dotOuterR = (if (effectiveZoom >= 5.0f) 3.4f else 2.8f) * density.density
-                val dotInnerR = (if (effectiveZoom >= 5.0f) 2.0f else 1.6f) * density.density
+                val dotOuterR = (if (effectiveZoom >= 5.0f) 3.2f else 2.5f) * density.density
+                val dotInnerR = (if (effectiveZoom >= 5.0f) 1.8f else 1.4f) * density.density
 
                 for (city in visibleCities) {
                     val (nx, ny) = GeoMath.latLonToNormalized(city.lat, city.lon)
                     val sx = left + nx * drawW
                     val sy = top + ny * drawH
-                    if (sx < -60f || sx > cw + 60f || sy < -30f || sy > ch + 30f) continue
+                    if (sx < -12f || sx > cw + 12f || sy < -12f || sy > ch + 12f) continue
 
-                    val textPaint = if (city.cap) capitalFillPaint else cityFillPaint
-                    val labelW = textPaint.measureText(city.name)
-                    val labelH = textPaint.textSize
-                    val labelX = sx + dotOuterR + 3.5f * density.density
-                    val labelY = sy + labelH * 0.34f
-                    val rect = RectF(
-                        sx - dotOuterR - padPx,
-                        sy - labelH * 0.65f - padPx,
-                        labelX + labelW + padPx,
-                        sy + labelH * 0.55f + padPx,
-                    )
-
-                    var collides = false
-                    for (i in 0 until occupied.size) {
-                        if (RectF.intersects(occupied[i], rect)) {
-                            collides = true
-                            break
-                        }
-                    }
-
-                    // Always draw subtle dot for visible capitals/tier-1 cities; draw text if uncollided
-                    if (!collides || city.tier == 1) {
-                        if (city.cap) {
-                            drawCircle(Color(0xFFFAF4E6), radius = dotOuterR + 0.8f * density.density, center = Offset(sx, sy))
-                            drawCircle(Color(0xFF3E3026), radius = dotOuterR, center = Offset(sx, sy), style = Stroke(width = 1.2f * density.density))
-                            drawCircle(Color(0xFFB34A37), radius = dotInnerR * 0.78f, center = Offset(sx, sy))
-                        } else {
-                            drawCircle(Color(0xFFFAF4E6), radius = dotOuterR * 0.92f, center = Offset(sx, sy))
-                            drawCircle(Color(0xFF4F4236), radius = dotInnerR, center = Offset(sx, sy))
-                        }
-                    }
-                    if (!collides) {
-                        occupied.add(rect)
-                        cityHaloPaint.textSize = textPaint.textSize
-                        cityHaloPaint.typeface = textPaint.typeface
-                        nativeCanvas.drawText(city.name, labelX, labelY, cityHaloPaint)
-                        nativeCanvas.drawText(city.name, labelX, labelY, textPaint)
-                    }
-                }
-
-                // 2. Country Labels (spaced uppercase serif, gently recedes when deeply zoomed into cities)
-                if (effectiveZoom in 1.15f..11.5f) {
-                    val countryAlpha = when {
-                        effectiveZoom > 8.5f -> ((11.5f - effectiveZoom) / 3.0f * 150f).toInt().coerceIn(0, 150)
-                        else -> 165
-                    }
-                    countryFillPaint.alpha = countryAlpha
-                    countryHaloPaint.alpha = (countryAlpha * 1.25f).toInt().coerceAtMost(215)
-
-                    val visibleCountries = MapAtlasRepository.visibleCountriesForZoom(atlasData.countries, effectiveZoom)
-                    for (country in visibleCountries) {
-                        val (nx, ny) = GeoMath.latLonToNormalized(country.lat, country.lon)
-                        val sx = left + nx * drawW
-                        val sy = top + ny * drawH
-                        if (sx < -80f || sx > cw + 80f || sy < -30f || sy > ch + 30f) continue
-
-                        val upper = country.name.uppercase()
-                        val textW = countryFillPaint.measureText(upper)
-                        val textH = countryFillPaint.textSize
-                        val rect = RectF(
-                            sx - textW / 2f - padPx,
-                            sy - textH * 0.7f - padPx,
-                            sx + textW / 2f + padPx,
-                            sy + textH * 0.45f + padPx,
-                        )
-                        var collides = false
-                        for (i in 0 until occupied.size) {
-                            if (RectF.intersects(occupied[i], rect)) {
-                                collides = true
-                                break
-                            }
-                        }
-                        if (!collides) {
-                            occupied.add(rect)
-                            nativeCanvas.drawText(upper, sx, sy, countryHaloPaint)
-                            nativeCanvas.drawText(upper, sx, sy, countryFillPaint)
-                        }
+                    if (city.cap) {
+                        drawCircle(Color(0xFFFAF4E6), radius = dotOuterR + 0.7f * density.density, center = Offset(sx, sy))
+                        drawCircle(Color(0xFF3E3026), radius = dotOuterR, center = Offset(sx, sy), style = Stroke(width = 1.1f * density.density))
+                        drawCircle(Color(0xFFB34A37), radius = dotInnerR * 0.78f, center = Offset(sx, sy))
+                    } else {
+                        drawCircle(Color(0xFFFAF4E6), radius = dotOuterR * 0.88f, center = Offset(sx, sy))
+                        drawCircle(Color(0xFF4F4236), radius = dotInnerR, center = Offset(sx, sy))
                     }
                 }
             }
@@ -814,7 +639,7 @@ fun WorldMapCanvas(
             }
 
             // Live Vintage Cartographic Scale Bar (top-center on interactive maps)
-            if (interactive && cw > 220f) {
+            if (interactive && cw > 220f && ch > 60f) {
                 val centerLatLon = screenToLatLon(Offset(cw / 2f, ch / 2f), IntSize(cw.roundToInt(), ch.roundToInt()), scale, offset)
                     ?: LatLon(0.0, 0.0)
                 val degPerPx = (GeoMath.LON_MAX - GeoMath.LON_MIN) / drawW.toDouble().coerceAtLeast(1.0)
@@ -825,14 +650,12 @@ fun WorldMapCanvas(
                 val bx = (cw - barPx) / 2f
                 val by = 12f * density.density
                 val barH = 4.5f * density.density
-                // Soft parchment pill backdrop
                 drawRoundRect(
                     color = Color(0xD8FAF4E8),
                     topLeft = Offset(bx - 8f * density.density, by - 4f * density.density),
                     size = Size(barPx + 16f * density.density, barH + 16f * density.density),
-                    cornerRadius = androidx.compose.ui.geometry.CornerRadius(6f * density.density),
+                    cornerRadius = CornerRadius(6f * density.density),
                 )
-                // Alternating dark/ivory cartographic ruler segments
                 val segsCount = 4
                 val segW = barPx / segsCount
                 for (i in 0 until segsCount) {
@@ -857,213 +680,6 @@ fun WorldMapCanvas(
             }
         }
 
-        // Floating Pin Precision Loupe (active on long-press drag OR while fine-tuning a placed pin)
-        val isPlacingPin = interactive && onDropPin != null
-        val focus = loupeLatLon ?: if (isPlacingPin && precisionLoupeEnabled) guessPin else null
-        if (focus != null && imgBmp != null) {
-            Column(
-                modifier = Modifier
-                    .align(Alignment.TopStart)
-                    .padding(10.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
-                Surface(
-                    modifier = Modifier
-                        .size(96.dp)
-                        .clip(CircleShape)
-                        .clickable(enabled = isPlacingPin) {
-                            val nextTargetScale = if (scale < 7.0f) 7.5f else 12.5f
-                            focusOnLatLon(focus, targetScale = nextTargetScale)
-                        },
-                    shape = CircleShape,
-                    color = Color(0xFFB3CDD5),
-                    border = BorderStroke(2.4.dp, StampTerracotta),
-                    shadowElevation = 8.dp,
-                ) {
-                    Canvas(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .clip(CircleShape),
-                    ) {
-                        val (nx, ny) = GeoMath.latLonToNormalized(focus.lat, focus.lon)
-                        // High-magnification 1:1 square crop from 4032x1624 HD base map (~11.5 deg span)
-                        val srcW = (imgBmp.width * 0.032f).roundToInt().coerceIn(20, imgBmp.width)
-                        val srcH = (srcW * (size.height / size.width.coerceAtLeast(1f))).roundToInt().coerceIn(20, imgBmp.height)
-                        val sx = ((nx * imgBmp.width) - srcW / 2f).roundToInt().coerceIn(0, (imgBmp.width - srcW).coerceAtLeast(0))
-                        val sy = ((ny * imgBmp.height) - srcH / 2f).roundToInt().coerceIn(0, (imgBmp.height - srcH).coerceAtLeast(0))
-                        drawImage(
-                            image = imgBmp,
-                            srcOffset = IntOffset(sx, sy),
-                            srcSize = IntSize(srcW, srcH),
-                            dstOffset = IntOffset.Zero,
-                            dstSize = IntSize(size.width.roundToInt(), size.height.roundToInt()),
-                        )
-
-                        // Render nearby major cities right inside the magnified loupe!
-                        if (labelsVisible && atlasData.cities.isNotEmpty()) {
-                            val nc = drawContext.canvas.nativeCanvas
-                            val loupeOccupied = ArrayList<RectF>(12)
-                            for (city in atlasData.cities) {
-                                val (cnx, cny) = GeoMath.latLonToNormalized(city.lat, city.lon)
-                                val bmpX = cnx * imgBmp.width
-                                val bmpY = cny * imgBmp.height
-                                if (bmpX < sx - 4 || bmpX > sx + srcW + 4 || bmpY < sy - 4 || bmpY > sy + srcH + 4) continue
-                                val lx = ((bmpX - sx) / srcW.toFloat()) * size.width
-                                val ly = ((bmpY - sy) / srcH.toFloat()) * size.height
-                                val dotR = if (city.cap) 3.0f * density.density else 2.2f * density.density
-                                drawCircle(Color(0xFFFAF4E6), radius = dotR + 0.8f * density.density, center = Offset(lx, ly))
-                                drawCircle(
-                                    if (city.cap) StampTerracotta else Color(0xFF42362C),
-                                    radius = dotR * 0.72f,
-                                    center = Offset(lx, ly),
-                                )
-                                val tw = loupeCityFillPaint.measureText(city.name)
-                                val th = loupeCityFillPaint.textSize
-                                val tx = lx + dotR + 2.5f * density.density
-                                val ty = ly + th * 0.32f
-                                val rect = RectF(tx, ly - th * 0.6f, tx + tw, ly + th * 0.5f)
-                                if (loupeOccupied.none { RectF.intersects(it, rect) }) {
-                                    loupeOccupied.add(rect)
-                                    nc.drawText(city.name, tx, ty, loupeCityHaloPaint)
-                                    nc.drawText(city.name, tx, ty, loupeCityFillPaint)
-                                }
-                            }
-                        }
-
-                        // True-to-scale 25 km exact-pin (1000/1000) bullseye ring at focus latitude
-                        val c = Offset(size.width / 2f, size.height / 2f)
-                        val degPerSrcPxLon = (GeoMath.LON_MAX - GeoMath.LON_MIN) / imgBmp.width.toDouble()
-                        val degPerSrcPxLat = (GeoMath.LAT_MAX - GeoMath.LAT_MIN) / imgBmp.height.toDouble()
-                        val exactLatDeg = 25.0 / 111.0
-                        val exactLonDeg = 25.0 / (111.0 * max(0.25, abs(cos(Math.toRadians(focus.lat)))))
-                        val exactRx = ((exactLonDeg / degPerSrcPxLon) / srcW * size.width).toFloat().coerceIn(5f, size.width * 0.32f)
-                        val exactRy = ((exactLatDeg / degPerSrcPxLat) / srcH * size.height).toFloat().coerceIn(5f, size.height * 0.32f)
-                        drawOval(
-                            color = AmberGold.copy(alpha = 0.22f),
-                            topLeft = Offset(c.x - exactRx, c.y - exactRy),
-                            size = Size(exactRx * 2f, exactRy * 2f),
-                        )
-                        drawOval(
-                            color = AmberGold,
-                            topLeft = Offset(c.x - exactRx, c.y - exactRy),
-                            size = Size(exactRx * 2f, exactRy * 2f),
-                            style = Stroke(width = 1.6f),
-                        )
-                        drawLine(StampTerracotta, Offset(c.x - 16f, c.y), Offset(c.x + 16f, c.y), strokeWidth = 2.0f)
-                        drawLine(StampTerracotta, Offset(c.x, c.y - 16f), Offset(c.x, c.y + 16f), strokeWidth = 2.0f)
-                        drawCircle(Color(0xFFFBF6EC), radius = 3.8f, center = c)
-                        drawCircle(StampTerracotta, radius = 2.2f, center = c)
-                    }
-                }
-                if (loupeLatLon == null) {
-                    Surface(
-                        shape = RoundedCornerShape(999.dp),
-                        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.92f),
-                        border = BorderStroke(0.8.dp, MaterialTheme.colorScheme.outline),
-                    ) {
-                        Text(
-                            text = snappedCityName?.let { "📍 $it · 25km ring" } ?: "Tap zoom · Gold = 25km",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
-                        )
-                    }
-                }
-            }
-        }
-
-        // Precision Micro-Nudge Crosshair Bar for exact 1000/1000 pins (scales down to ~3 km/tap at 16x zoom)
-        val activePin = guessPin
-        if (isPlacingPin && precisionLoupeEnabled && activePin != null && loupeLatLon == null) {
-            val colors = MaterialTheme.colorScheme
-            val stepDeg = (0.45 / scale.coerceAtLeast(1f)).coerceIn(0.025, 0.45)
-            Surface(
-                modifier = Modifier
-                    .align(Alignment.BottomStart)
-                    .padding(8.dp),
-                shape = RoundedCornerShape(14.dp),
-                color = colors.surface.copy(alpha = 0.92f),
-                border = BorderStroke(1.dp, colors.outline),
-                shadowElevation = 3.dp,
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    IconButton(
-                        onClick = {
-                            snappedCityName = null
-                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            onDropPin?.invoke(nudgeLatLon(activePin, 0.0, -stepDeg))
-                        },
-                    ) {
-                        Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, contentDescription = "Nudge pin west", tint = colors.onSurface, modifier = Modifier.size(20.dp))
-                    }
-                    IconButton(
-                        onClick = {
-                            snappedCityName = null
-                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            onDropPin?.invoke(nudgeLatLon(activePin, stepDeg, 0.0))
-                        },
-                    ) {
-                        Icon(Icons.Filled.KeyboardArrowUp, contentDescription = "Nudge pin north", tint = colors.onSurface, modifier = Modifier.size(20.dp))
-                    }
-                    IconButton(
-                        onClick = {
-                            snappedCityName = null
-                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            onDropPin?.invoke(nudgeLatLon(activePin, -stepDeg, 0.0))
-                        },
-                    ) {
-                        Icon(Icons.Filled.KeyboardArrowDown, contentDescription = "Nudge pin south", tint = colors.onSurface, modifier = Modifier.size(20.dp))
-                    }
-                    IconButton(
-                        onClick = {
-                            snappedCityName = null
-                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            onDropPin?.invoke(nudgeLatLon(activePin, 0.0, stepDeg))
-                        },
-                    ) {
-                        Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = "Nudge pin east", tint = colors.onSurface, modifier = Modifier.size(20.dp))
-                    }
-                }
-            }
-        }
-
-        // Toggleable City/Country Atlas Labels pill (hidden in Expert Mode where showAtlasLabels = false)
-        if (interactive && showAtlasLabels) {
-            val colors = MaterialTheme.colorScheme
-            Surface(
-                onClick = { labelsVisible = !labelsVisible },
-                modifier = Modifier
-                    .align(Alignment.BottomEnd)
-                    .padding(8.dp)
-                    .minimumInteractiveComponentSize()
-                    .testTag("map_atlas_labels_toggle"),
-                shape = RoundedCornerShape(999.dp),
-                color = if (labelsVisible) colors.surface.copy(alpha = 0.94f) else colors.surfaceVariant.copy(alpha = 0.88f),
-                border = BorderStroke(1.dp, if (labelsVisible) colors.secondary else colors.outline),
-                shadowElevation = 2.dp,
-            ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Icon(
-                        imageVector = Icons.Filled.LocationCity,
-                        contentDescription = "Toggle city and country map labels",
-                        tint = if (labelsVisible) colors.secondary else colors.onSurfaceVariant,
-                        modifier = Modifier.size(15.dp),
-                    )
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Text(
-                        text = if (labelsVisible) "Cities ON" else "Cities OFF",
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.SemiBold,
-                        color = if (labelsVisible) colors.onSurface else colors.onSurfaceVariant,
-                    )
-                }
-            }
-        }
-
         if (interactive) {
             val colors = MaterialTheme.colorScheme
             Surface(
@@ -1075,78 +691,8 @@ fun WorldMapCanvas(
                 border = BorderStroke(1.dp, colors.outline),
                 shadowElevation = 2.dp,
             ) {
-                if (isPlacingPin && activePin != null) {
-                    // Compact 2x3 control pad keeps all 6 buttons at 48dp touch targets without clipping short viewports
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Row {
-                            IconButton(
-                                onClick = {
-                                    val next = (scale * 1.55f).coerceIn(minZoomFor(containerSize), MAX_MAP_ZOOM)
-                                    scale = next
-                                    offset = clampOffset(offset, next, containerSize)
-                                },
-                            ) {
-                                Icon(Icons.Filled.Add, contentDescription = "Zoom in", tint = colors.onSurface, modifier = Modifier.size(18.dp))
-                            }
-                            IconButton(
-                                onClick = {
-                                    val next = (scale / 1.55f).coerceIn(minZoomFor(containerSize), MAX_MAP_ZOOM)
-                                    scale = next
-                                    offset = clampOffset(offset, next, containerSize)
-                                },
-                            ) {
-                                Icon(Icons.Filled.Remove, contentDescription = "Zoom out", tint = colors.onSurface, modifier = Modifier.size(18.dp))
-                            }
-                        }
-                        Row {
-                            IconButton(
-                                onClick = { focusOnLatLon(activePin, targetScale = if (scale < 7.0f) 7.5f else 12.5f) },
-                            ) {
-                                Icon(
-                                    Icons.Filled.MyLocation,
-                                    contentDescription = "Zoom and center on your pin",
-                                    tint = StampTerracotta,
-                                    modifier = Modifier.size(18.dp),
-                                )
-                            }
-                            IconButton(
-                                onClick = { precisionLoupeEnabled = !precisionLoupeEnabled },
-                            ) {
-                                Icon(
-                                    Icons.Filled.CenterFocusStrong,
-                                    contentDescription = "Toggle precision loupe and nudge controls",
-                                    tint = if (precisionLoupeEnabled) AmberGold else colors.onSurfaceVariant,
-                                    modifier = Modifier.size(18.dp),
-                                )
-                            }
-                        }
-                        Row {
-                            IconButton(
-                                onClick = { showGrid = !showGrid },
-                            ) {
-                                Icon(
-                                    Icons.Filled.GridOn,
-                                    contentDescription = "Toggle latitude and longitude grid",
-                                    tint = if (showGrid) colors.primary else colors.onSurface,
-                                    modifier = Modifier.size(18.dp),
-                                )
-                            }
-                            IconButton(
-                                onClick = {
-                                    val fitWorld = minZoomFor(containerSize)
-                                    scale = fitWorld
-                                    offset = Offset.Zero
-                                },
-                            ) {
-                                Icon(Icons.Filled.Public, contentDescription = "Fit whole world", tint = colors.onSurface, modifier = Modifier.size(18.dp))
-                            }
-                        }
-                    }
-                } else {
-                    Column(
-                        verticalArrangement = Arrangement.spacedBy(0.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                    ) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Row {
                         IconButton(
                             onClick = {
                                 val next = (scale * 1.55f).coerceIn(minZoomFor(containerSize), MAX_MAP_ZOOM)
@@ -1165,6 +711,8 @@ fun WorldMapCanvas(
                         ) {
                             Icon(Icons.Filled.Remove, contentDescription = "Zoom out", tint = colors.onSurface, modifier = Modifier.size(18.dp))
                         }
+                    }
+                    Row {
                         IconButton(
                             onClick = { showGrid = !showGrid },
                         ) {

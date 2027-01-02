@@ -7,7 +7,6 @@ import android.view.HapticFeedbackConstants
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -1133,24 +1132,29 @@ fun PlayScreen(
         }
 
         // Slide-up interactive map sheet (compact portrait mode only)
-        val sheetHeight by animateDpAsState(
-            targetValue = if (!isSplitLayout && isDrawerOpen && !isStamped) totalHeight * 0.72f else 0.dp,
+        val sheetProgress by animateFloatAsState(
+            targetValue = if (!isSplitLayout && isDrawerOpen && !isStamped) 1f else 0f,
             animationSpec = tween(durationMillis = 280, easing = FastOutSlowInEasing),
-            label = "map_sheet_height",
+            label = "map_sheet_progress",
         )
+        val sheetTargetHeight = (totalHeight * 0.72f).coerceAtLeast(240.dp)
+        val sheetTargetHeightPx = with(density) { sheetTargetHeight.toPx() }
 
-        if (sheetHeight > 0.dp) {
+        if (sheetProgress > 0.01f) {
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(Color(0x55000000))
-                    .clickable { isDrawerOpen = false },
+                    .background(Color(0x55000000).copy(alpha = 0.33f * sheetProgress))
+                    .clickable(enabled = !isStamped) { isDrawerOpen = false },
             )
             Surface(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .fillMaxWidth()
-                    .height(sheetHeight),
+                    .height(sheetTargetHeight)
+                    .graphicsLayer {
+                        translationY = sheetTargetHeightPx * (1f - sheetProgress)
+                    },
                 shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
                 color = colors.surface,
                 shadowElevation = 14.dp,

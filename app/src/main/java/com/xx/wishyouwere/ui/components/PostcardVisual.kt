@@ -106,6 +106,13 @@ fun PostcardVisual(
     var zoomOffset by remember(card.id, mode, candidateIndex) { mutableStateOf(Offset.Zero) }
     var boxSize by remember { mutableStateOf(IntSize.Zero) }
 
+    LaunchedEffect(enableZoom) {
+        if (!enableZoom) {
+            zoomScale = 1f
+            zoomOffset = Offset.Zero
+        }
+    }
+
     fun clampZoomOffset(raw: Offset, s: Float, size: IntSize): Offset {
         if (s <= 1.01f || size.width == 0 || size.height == 0) return Offset.Zero
         val maxX = ((s - 1f) * size.width) / 2f
@@ -190,10 +197,16 @@ fun PostcardVisual(
                             if (enableZoom) {
                                 Modifier
                                     .pointerInput(card.id, mode, candidateIndex) {
-                                        detectTransformGestures { _, pan, zoom, _ ->
-                                            val nextScale = (zoomScale * zoom).coerceIn(1f, 4.0f)
+                                        detectTransformGestures { centroid, pan, zoom, _ ->
+                                            val oldScale = zoomScale
+                                            val nextScale = (oldScale * zoom).coerceIn(1f, 4.0f)
+                                            if (oldScale <= 1.01f && nextScale <= 1.01f) return@detectTransformGestures
+                                            val center = Offset(boxSize.width / 2f, boxSize.height / 2f)
+                                            val rel = centroid - center - zoomOffset
+                                            val ratio = nextScale / oldScale
+                                            val nextRaw = zoomOffset + pan - rel * (ratio - 1f)
                                             zoomScale = nextScale
-                                            zoomOffset = clampZoomOffset(zoomOffset + pan, nextScale, boxSize)
+                                            zoomOffset = clampZoomOffset(nextRaw, nextScale, boxSize)
                                         }
                                     }
                                     .pointerInput(card.id, mode, candidateIndex) {

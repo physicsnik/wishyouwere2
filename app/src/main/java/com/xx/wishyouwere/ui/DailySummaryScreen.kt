@@ -111,22 +111,32 @@ fun DailySummaryScreen(
     }
 
     // For Journey Mode, plot the sequential expedition flight route between stops!
-    val arcs = if (isJourneyMode && deck.size >= 2) {
-        deck.zipWithNext().map { (a, b) ->
-            MapArc(
-                from = LatLon(a.lat, a.lon),
-                to = LatLon(b.lat, b.lon),
-                color = ForestGreen,
-            )
-        }
-    } else {
-        results.mapNotNull { res ->
-            val card = byId[res.cardId] ?: return@mapNotNull null
-            MapArc(
-                from = LatLon(res.guessLat, res.guessLon),
-                to = LatLon(card.lat, card.lon),
-                color = accent,
-            )
+    val (arcs, resultIndexToArcIndex) = remember(isJourneyMode, deck, results, byId, accent) {
+        if (isJourneyMode && deck.size >= 2) {
+            val jArcs = deck.zipWithNext().map { (a, b) ->
+                MapArc(
+                    from = LatLon(a.lat, a.lon),
+                    to = LatLon(b.lat, b.lon),
+                    color = ForestGreen,
+                )
+            }
+            val map = results.indices.associateWith { idx -> idx.coerceIn(0, (jArcs.size - 1).coerceAtLeast(0)) }
+            jArcs to map
+        } else {
+            val list = mutableListOf<MapArc>()
+            val map = mutableMapOf<Int, Int>()
+            results.forEachIndexed { idx, res ->
+                val card = byId[res.cardId] ?: return@forEachIndexed
+                map[idx] = list.size
+                list.add(
+                    MapArc(
+                        from = LatLon(res.guessLat, res.guessLon),
+                        to = LatLon(card.lat, card.lon),
+                        color = accent,
+                    ),
+                )
+            }
+            list to map
         }
     }
 
@@ -376,7 +386,7 @@ fun DailySummaryScreen(
         Surface(
             modifier = Modifier
                 .fillMaxWidth()
-                .aspectRatio(GeoMath.MAP_ASPECT_RATIO),
+                .height(210.dp),
             shape = RoundedCornerShape(14.dp),
             border = BorderStroke(1.2.dp, if (selectedRowIdx != null) AmberGold else colors.outline),
             shadowElevation = 2.dp,
@@ -387,11 +397,7 @@ fun DailySummaryScreen(
                 showAtlasLabels = true,
                 useMiles = useMiles,
                 extraArcs = arcs,
-                highlightedArcIndex = if (isJourneyMode) {
-                    selectedRowIdx?.coerceIn(0, (arcs.size - 1).coerceAtLeast(0))
-                } else {
-                    selectedRowIdx
-                },
+                highlightedArcIndex = selectedRowIdx?.let { resultIndexToArcIndex[it] },
                 focusTarget = focusTarget,
                 focusZoom = 3.6f,
                 focusRequestKey = focusRequestKey,

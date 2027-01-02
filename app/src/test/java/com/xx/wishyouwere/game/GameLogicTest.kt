@@ -719,20 +719,22 @@ class GameLogicTest {
     }
 
     @Test
-    fun testNudgeLatLonClampingAndAntimeridianWrap() {
-        val wrappedEast = com.xx.wishyouwere.ui.components.nudgeLatLon(LatLon(10.0, 179.8), dLat = 0.0, dLon = 0.5)
-        assertEquals(10.0, wrappedEast.lat, 0.0001)
-        assertEquals(-179.7, wrappedEast.lon, 0.001)
+    fun testScaleBarSafetyOnTinyViewports() {
+        val (tinyW, tinyLabel) = com.xx.wishyouwere.ui.components.computeScaleBarSpec(
+            kmPerPx = 1.0,
+            maxBarPx = 16f,
+            useMiles = false,
+        )
+        assertTrue("Expected positive bar width on tiny viewport, got $tinyW", tinyW >= 24f)
+        assertTrue(tinyLabel.endsWith(" km"))
 
-        val wrappedWest = com.xx.wishyouwere.ui.components.nudgeLatLon(LatLon(-15.0, -179.8), dLat = 0.0, dLon = -0.5)
-        assertEquals(-15.0, wrappedWest.lat, 0.0001)
-        assertEquals(179.7, wrappedWest.lon, 0.001)
-
-        val clampedNorth = com.xx.wishyouwere.ui.components.nudgeLatLon(LatLon(GeoMath.LAT_MAX - 0.1, 0.0), dLat = 5.0, dLon = 0.0)
-        assertEquals(GeoMath.LAT_MAX, clampedNorth.lat, 0.0001)
-
-        val clampedSouth = com.xx.wishyouwere.ui.components.nudgeLatLon(LatLon(GeoMath.LAT_MIN + 0.1, 0.0), dLat = -5.0, dLon = 0.0)
-        assertEquals(GeoMath.LAT_MIN, clampedSouth.lat, 0.0001)
+        val (zeroW, zeroLabel) = com.xx.wishyouwere.ui.components.computeScaleBarSpec(
+            kmPerPx = 0.0,
+            maxBarPx = 0f,
+            useMiles = true,
+        )
+        assertEquals(48f, zeroW, 0.01f)
+        assertEquals("100 mi", zeroLabel)
     }
 
     @Test
