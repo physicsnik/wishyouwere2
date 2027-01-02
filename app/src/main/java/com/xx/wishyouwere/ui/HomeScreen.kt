@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -60,7 +61,6 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -82,6 +82,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -97,7 +99,6 @@ import com.xx.wishyouwere.data.PostcardEntry
 import com.xx.wishyouwere.data.PostcardMode
 import com.xx.wishyouwere.data.PostcardRepository
 import com.xx.wishyouwere.data.ScheduledIssue
-import com.xx.wishyouwere.data.SeasonalCollection
 import com.xx.wishyouwere.data.ThemedDeckPack
 import com.xx.wishyouwere.game.JourneyExpedition
 import com.xx.wishyouwere.game.Scoring
@@ -132,7 +133,6 @@ fun HomeScreen(
     weeklyTourneyNumber: Int = 1,
     weeklyBestScore: Int = 0,
     customPostcardsCount: Int = 0,
-    explorerMissions: List<com.xx.wishyouwere.game.ExplorerMissionStatus> = emptyList(),
     journeyBestScores: Map<String, Int> = emptyMap(),
     signedInDisplayName: String? = null,
     isCloudSyncBusy: Boolean = false,
@@ -149,12 +149,10 @@ fun HomeScreen(
     onViewDailySummary: () -> Unit,
     onPlayArchiveDate: (LocalDate) -> Unit = {},
     onOpenLeaderboard: () -> Unit = {},
-    onClaimExplorerMission: (com.xx.wishyouwere.game.ExplorerMissionType) -> Unit = {},
     onPlayPractice: (String?) -> Unit,
     onPlayWeakestCards: () -> Unit = {},
     onPlayUnstampedExplorer: () -> Unit = {},
     onPlayThemedDeck: (ThemedDeckPack) -> Unit = {},
-    onPlaySeasonalCollection: (SeasonalCollection) -> Unit = {},
     onPlayJourney: (JourneyExpedition) -> Unit = {},
     onPlaySurvival: () -> Unit = {},
     onResumeSurvival: () -> Unit = {},
@@ -242,7 +240,7 @@ fun HomeScreen(
             .background(colors.background),
     ) {
         val isWide = this.maxWidth >= 680.dp
-        val isNarrow = this.maxWidth < 430.dp
+        val isVeryNarrow = this.maxWidth < 340.dp
         val horizontalPad = when {
             isWide -> 32.dp
             this.maxWidth < 360.dp -> 12.dp
@@ -258,7 +256,7 @@ fun HomeScreen(
                 .padding(horizontal = horizontalPad, vertical = 12.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            // Top Bar — 2-row editorial masthead on narrow phones so the brand title never gets crushed
+            // Top Bar — single-row masthead with compact utility pills beside the title; wraps only on very narrow screens
             val brandSection: @Composable (Modifier) -> Unit = { mod ->
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
@@ -267,18 +265,18 @@ fun HomeScreen(
                     Surface(
                         shape = CircleShape,
                         color = accent,
-                        modifier = Modifier.size(36.dp),
+                        modifier = Modifier.size(if (isWide) 34.dp else 30.dp),
                     ) {
                         Box(contentAlignment = Alignment.Center) {
                             Icon(
                                 imageVector = Icons.Filled.Public,
                                 contentDescription = null,
                                 tint = Color.White,
-                                modifier = Modifier.size(20.dp),
+                                modifier = Modifier.size(if (isWide) 19.dp else 17.dp),
                             )
                         }
                     }
-                    Spacer(modifier = Modifier.width(10.dp))
+                    Spacer(modifier = Modifier.width(if (isWide) 10.dp else 7.dp))
                     Column(
                         modifier = Modifier
                             .clip(RoundedCornerShape(8.dp))
@@ -300,7 +298,11 @@ fun HomeScreen(
                     ) {
                         Text(
                             text = "WISH YOU WERE",
-                            style = MaterialTheme.typography.titleMedium,
+                            style = if (isWide) {
+                                MaterialTheme.typography.titleMedium
+                            } else {
+                                MaterialTheme.typography.titleSmall.copy(fontSize = 14.sp, lineHeight = 16.sp)
+                            },
                             fontWeight = FontWeight.ExtraBold,
                             color = colors.onBackground,
                             maxLines = 1,
@@ -308,7 +310,7 @@ fun HomeScreen(
                         )
                         Text(
                             text = "Daily Postcard Atlas",
-                            style = MaterialTheme.typography.bodySmall,
+                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp, lineHeight = 13.sp),
                             color = colors.onSurfaceVariant,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
@@ -326,6 +328,7 @@ fun HomeScreen(
                     TopActionPill(
                         label = currentThemeStyle.iconEmoji,
                         contentTag = "theme_toggle_pill",
+                        description = "Switch theme (${currentThemeStyle.label})",
                         tintColor = colors.onSurface,
                         onClick = {
                             val styles = AppThemeStyle.entries
@@ -342,34 +345,38 @@ fun HomeScreen(
                     TopActionPill(
                         label = if (dailyReminderEnabled) "🔔" else "🔕",
                         contentTag = "reminder_toggle_pill",
+                        description = if (dailyReminderEnabled) "Disable daily reminder" else "Enable daily reminder",
                         tintColor = if (dailyReminderEnabled) colors.secondary else colors.onSurfaceVariant,
                         onClick = { handleReminderTap() },
                     )
                     TopActionPill(
                         label = "❓",
                         contentTag = "walkthrough_pill",
+                        description = "How to play",
                         tintColor = colors.onSurface,
                         onClick = onOpenWalkthrough,
                     )
                     TopActionPill(
                         label = if (soundEnabled) "🔊" else "🔇",
                         contentTag = "sound_toggle_pill",
+                        description = if (soundEnabled) "Mute sound effects" else "Enable sound effects",
                         tintColor = if (soundEnabled) colors.secondary else colors.primary,
                         onClick = onToggleSound,
                     )
                     TopActionPill(
                         label = if (useMiles) "MI" else "KM",
                         contentTag = "units_toggle_pill",
+                        description = if (useMiles) "Switch distance to kilometers" else "Switch distance to miles",
                         tintColor = colors.onSurface,
                         onClick = onToggleUnits,
                     )
                 }
             }
 
-            if (isNarrow) {
+            if (isVeryNarrow) {
                 Column(
                     modifier = Modifier.fillMaxWidth(),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
                     brandSection(Modifier.fillMaxWidth())
                     Surface(
@@ -393,7 +400,8 @@ fun HomeScreen(
                     horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
                     brandSection(Modifier.weight(1f))
-                    utilityPills(Modifier, Arrangement.spacedBy(2.dp))
+                    Spacer(modifier = Modifier.width(6.dp))
+                    utilityPills(Modifier, Arrangement.spacedBy(3.dp))
                 }
             }
 
@@ -505,13 +513,6 @@ fun HomeScreen(
                             onOpenLeaderboard = onOpenLeaderboard,
                         )
 
-                        if (explorerMissions.isNotEmpty()) {
-                            ExplorerMissionsSection(
-                                missions = explorerMissions,
-                                onClaimMission = onClaimExplorerMission,
-                            )
-                        }
-
                         ExpeditionsAndModesSection(
                             survivalBestCards = survivalBestCards,
                             survivalBestScore = survivalBestScore,
@@ -525,12 +526,6 @@ fun HomeScreen(
                             onPlayWeeklyTournament = onPlayWeeklyTournament,
                             onOpenWeeklyLeaderboard = onOpenWeeklyLeaderboard,
                             onPlayJourney = onPlayJourney,
-                        )
-
-                        SeasonalCollectionsSection(
-                            allCards = allCards,
-                            album = modeState.album,
-                            onPlaySeasonalCollection = onPlaySeasonalCollection,
                         )
                     }
 
@@ -595,14 +590,6 @@ fun HomeScreen(
                     onOpenLeaderboard = onOpenLeaderboard,
                 )
 
-                if (explorerMissions.isNotEmpty()) {
-                    Spacer(modifier = Modifier.height(14.dp))
-                    ExplorerMissionsSection(
-                        missions = explorerMissions,
-                        onClaimMission = onClaimExplorerMission,
-                    )
-                }
-
                 Spacer(modifier = Modifier.height(14.dp))
 
                 ExpeditionsAndModesSection(
@@ -618,14 +605,6 @@ fun HomeScreen(
                     onPlayWeeklyTournament = onPlayWeeklyTournament,
                     onOpenWeeklyLeaderboard = onOpenWeeklyLeaderboard,
                     onPlayJourney = onPlayJourney,
-                )
-
-                Spacer(modifier = Modifier.height(14.dp))
-
-                SeasonalCollectionsSection(
-                    allCards = allCards,
-                    album = modeState.album,
-                    onPlaySeasonalCollection = onPlaySeasonalCollection,
                 )
 
                 Spacer(modifier = Modifier.height(14.dp))
@@ -919,29 +898,33 @@ private fun CloudSyncStrip(
 private fun TopActionPill(
     label: String,
     contentTag: String,
+    description: String,
     tintColor: Color,
     onClick: () -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
     Box(
         modifier = Modifier
-            .minimumInteractiveComponentSize()
+            .heightIn(min = 48.dp)
+            .widthIn(min = 28.dp)
             .clip(RoundedCornerShape(999.dp))
             .clickable(onClick = onClick)
+            .semantics { contentDescription = description }
             .testTag(contentTag),
         contentAlignment = Alignment.Center,
     ) {
         Surface(
             shape = RoundedCornerShape(999.dp),
             color = colors.surface,
-            border = BorderStroke(1.dp, colors.outline),
+            border = BorderStroke(0.9.dp, colors.outline),
         ) {
             Text(
                 text = label,
-                style = MaterialTheme.typography.labelSmall,
+                style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp, lineHeight = 12.sp),
                 color = tintColor,
                 fontWeight = FontWeight.Bold,
-                modifier = Modifier.padding(horizontal = 9.dp, vertical = 6.dp),
+                maxLines = 1,
+                modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp),
             )
         }
     }
@@ -1153,172 +1136,6 @@ private fun DailyHeroCard(
 }
 
 @Composable
-private fun ExplorerMissionsSection(
-    missions: List<com.xx.wishyouwere.game.ExplorerMissionStatus>,
-    onClaimMission: (com.xx.wishyouwere.game.ExplorerMissionType) -> Unit,
-) {
-    val colors = MaterialTheme.colorScheme
-    val completedCount = missions.count { it.isComplete }
-    val claimableCount = missions.count { it.canClaim }
-    Surface(
-        modifier = Modifier
-            .fillMaxWidth()
-            .testTag("explorer_missions_card"),
-        shape = RoundedCornerShape(18.dp),
-        color = colors.surface,
-        border = BorderStroke(
-            width = if (claimableCount > 0) 1.5.dp else 1.dp,
-            color = if (claimableCount > 0) AmberGold else colors.outline,
-        ),
-    ) {
-        Column(modifier = Modifier.padding(16.dp)) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    text = "Explorer Missions",
-                    style = MaterialTheme.typography.titleMedium,
-                    color = colors.onSurface,
-                    fontWeight = FontWeight.Bold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f),
-                )
-                Surface(
-                    shape = RoundedCornerShape(999.dp),
-                    color = if (claimableCount > 0) AmberGold.copy(alpha = 0.2f) else colors.background,
-                    border = BorderStroke(1.dp, if (claimableCount > 0) AmberGold else colors.outline),
-                ) {
-                    Text(
-                        text = if (claimableCount > 0) "🎁 $claimableCount Ready!" else "Weekly · $completedCount/${missions.size}",
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.Bold,
-                        color = if (claimableCount > 0) AmberGold else colors.onSurfaceVariant,
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
-                    )
-                }
-            }
-
-            Spacer(modifier = Modifier.height(10.dp))
-
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                missions.forEach { status ->
-                    val m = status.mission
-                    val pct = (status.progress.toFloat() / m.target.coerceAtLeast(1).toFloat()).coerceIn(0f, 1f)
-                    val rewardText = buildString {
-                        append("+${m.rewardPoints} pts")
-                        if (m.rewardFreezes > 0) append(" · +${m.rewardFreezes} ❄️")
-                    }
-                    Surface(
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(12.dp),
-                        color = when {
-                            status.canClaim -> AmberGold.copy(alpha = 0.12f)
-                            status.claimed -> ForestGreen.copy(alpha = 0.08f)
-                            else -> colors.background
-                        },
-                        border = BorderStroke(
-                            1.dp,
-                            when {
-                                status.canClaim -> AmberGold
-                                status.claimed -> ForestGreen.copy(alpha = 0.45f)
-                                else -> colors.outline.copy(alpha = 0.75f)
-                            },
-                        ),
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 12.dp, vertical = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Text(m.emoji, style = MaterialTheme.typography.titleMedium)
-                            Spacer(modifier = Modifier.width(10.dp))
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = m.title,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = colors.onSurface,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                                Spacer(modifier = Modifier.height(2.dp))
-                                Text(
-                                    text = "$rewardText · ${status.progress}/${m.target}",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = colors.onSurfaceVariant,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                                Spacer(modifier = Modifier.height(6.dp))
-                                LinearProgressIndicator(
-                                    progress = { pct },
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .height(5.dp)
-                                        .clip(RoundedCornerShape(999.dp)),
-                                    color = if (status.isComplete) ForestGreen else StampTerracotta,
-                                    trackColor = colors.surfaceVariant,
-                                )
-                            }
-                            Spacer(modifier = Modifier.width(10.dp))
-                            when {
-                                status.canClaim -> {
-                                    Button(
-                                        onClick = { onClaimMission(m) },
-                                        modifier = Modifier
-                                            .height(48.dp)
-                                            .testTag("claim_mission_${m.id}"),
-                                        shape = RoundedCornerShape(10.dp),
-                                        contentPadding = PaddingValues(horizontal = 12.dp),
-                                        colors = ButtonDefaults.buttonColors(
-                                            containerColor = ForestGreen,
-                                            contentColor = OnAccentLight,
-                                        ),
-                                    ) {
-                                        Text(
-                                            text = "Claim",
-                                            style = MaterialTheme.typography.labelMedium,
-                                            fontWeight = FontWeight.Bold,
-                                        )
-                                    }
-                                }
-                                status.claimed -> {
-                                    Surface(
-                                        shape = RoundedCornerShape(999.dp),
-                                        color = ForestGreen.copy(alpha = 0.16f),
-                                        border = BorderStroke(1.dp, ForestGreen),
-                                    ) {
-                                        Text(
-                                            text = "Claimed ✓",
-                                            style = MaterialTheme.typography.labelSmall,
-                                            fontWeight = FontWeight.Bold,
-                                            color = ForestGreen,
-                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                                        )
-                                    }
-                                }
-                                else -> {
-                                    Text(
-                                        text = "${(pct * 100).toInt()}%",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        fontWeight = FontWeight.Bold,
-                                        color = colors.onSurfaceVariant,
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
 private fun PracticeRegionSection(
     regions: List<String>,
     selectedRegion: String,
@@ -1392,17 +1209,9 @@ private fun PracticeRegionSection(
                 }
             }
 
-            Spacer(modifier = Modifier.height(12.dp))
+            Spacer(modifier = Modifier.height(10.dp))
 
             // Popularity Mix Toggle (Classic Hits | Balanced | Hidden Gems)
-            Text(
-                text = "DESTINATION MIX",
-                style = MaterialTheme.typography.labelSmall,
-                color = colors.onSurfaceVariant,
-                fontWeight = FontWeight.Bold,
-                letterSpacing = 0.6.sp,
-            )
-            Spacer(modifier = Modifier.height(6.dp))
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -1510,123 +1319,6 @@ private fun PracticeRegionSection(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
-            }
-        }
-    }
-}
-
-@Composable
-private fun SeasonalCollectionsSection(
-    allCards: List<PostcardEntry>,
-    album: Map<String, com.xx.wishyouwere.data.AlbumRecord>,
-    onPlaySeasonalCollection: (SeasonalCollection) -> Unit,
-) {
-    val colors = MaterialTheme.colorScheme
-    Surface(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(18.dp),
-        color = colors.surface,
-        border = BorderStroke(1.dp, colors.outline),
-    ) {
-        Column(modifier = Modifier.padding(vertical = 16.dp)) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    text = "Seasonal Stamp Collections",
-                    style = MaterialTheme.typography.titleMedium,
-                    color = colors.onSurface,
-                    fontWeight = FontWeight.Bold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f),
-                )
-                Text(
-                    text = "Passport Seals",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = AmberGold,
-                    fontWeight = FontWeight.Bold,
-                    maxLines = 1,
-                )
-            }
-
-            Spacer(modifier = Modifier.height(10.dp))
-
-            LazyRow(
-                contentPadding = PaddingValues(horizontal = 16.dp),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                items(SeasonalCollection.entries, key = { it.id }) { collection ->
-                    val (stamped, target) = remember(allCards, album, collection) {
-                        PostcardRepository.seasonalProgress(allCards, album, collection)
-                    }
-                    val unlocked = stamped >= target
-                    val pct = (stamped.toFloat() / target.coerceAtLeast(1).toFloat()).coerceIn(0f, 1f)
-
-                    Surface(
-                        modifier = Modifier
-                            .width(178.dp)
-                            .clip(RoundedCornerShape(14.dp))
-                            .clickable { onPlaySeasonalCollection(collection) }
-                            .testTag("seasonal_collection_${collection.id}"),
-                        shape = RoundedCornerShape(14.dp),
-                        color = if (unlocked) AmberGold.copy(alpha = 0.12f) else colors.background,
-                        border = BorderStroke(1.dp, if (unlocked) AmberGold else colors.outline),
-                    ) {
-                        Column(modifier = Modifier.padding(12.dp)) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Text(collection.emoji, style = MaterialTheme.typography.headlineSmall)
-                                Surface(
-                                    shape = RoundedCornerShape(999.dp),
-                                    color = if (unlocked) ForestGreen else colors.surface,
-                                    border = BorderStroke(0.8.dp, if (unlocked) ForestGreen else colors.outline),
-                                ) {
-                                    Text(
-                                        text = if (unlocked) "SEALED ✓" else "$stamped/$target",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        fontWeight = FontWeight.Bold,
-                                        color = if (unlocked) OnAccentLight else colors.onSurfaceVariant,
-                                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
-                                    )
-                                }
-                            }
-                            Spacer(modifier = Modifier.height(6.dp))
-                            Text(
-                                text = collection.title,
-                                style = MaterialTheme.typography.titleSmall,
-                                fontWeight = FontWeight.Bold,
-                                color = colors.onSurface,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                            Text(
-                                text = collection.subtitle,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = colors.onSurfaceVariant,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                            Spacer(modifier = Modifier.height(8.dp))
-                            LinearProgressIndicator(
-                                progress = { pct },
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(5.dp)
-                                    .clip(RoundedCornerShape(999.dp)),
-                                color = if (unlocked) ForestGreen else AmberGold,
-                                trackColor = colors.surfaceVariant,
-                            )
-                        }
-                    }
-                }
             }
         }
     }

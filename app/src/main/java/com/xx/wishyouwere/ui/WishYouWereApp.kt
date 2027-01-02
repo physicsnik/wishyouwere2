@@ -387,7 +387,6 @@ fun WishYouWereApp(
                         weeklyTourneyNumber = weeklyTourneyNumber,
                         weeklyBestScore = weeklyBestScore,
                         customPostcardsCount = customPostcards.size,
-                        explorerMissions = ExplorerMissionsEngine.evaluate(missionState),
                         journeyBestScores = journeyBestScores,
                         signedInDisplayName = currentUser?.displayName ?: currentUser?.email,
                         isCloudSyncBusy = isCloudSyncBusy,
@@ -470,19 +469,6 @@ fun WishYouWereApp(
                             )
                         },
                         onOpenLeaderboard = { screen = Screen.DailyLeaderboard },
-                        onClaimExplorerMission = { mission ->
-                            val (nextMissionState, nextPts, nextFreezes) = storage.claimExplorerMission(currentWeekKey, mission)
-                            missionState = nextMissionState
-                            bonusTriviaPoints = nextPts
-                            streakFreezes = nextFreezes
-                            com.xx.wishyouwere.game.AudioEffects.playAchievementSfx()
-                            val freezeMsg = if (mission.rewardFreezes > 0) " + ${mission.rewardFreezes} ❄️" else ""
-                            Toast.makeText(
-                                context,
-                                "Mission Complete! +${mission.rewardPoints} Passport pts$freezeMsg 🎖️",
-                                Toast.LENGTH_SHORT,
-                            ).show()
-                        },
                         onPlayPractice = { region ->
                             val practiceDeck = repo.practiceDeckByRegion(selectedMode, region, count = 5, filter = popularityFilter)
                             screen = Screen.Play(
@@ -530,18 +516,6 @@ fun WishYouWereApp(
                                 dateIso = todayIso,
                                 title = "${pack.emoji} ${pack.title}",
                                 isExpertMode = pack.isExpert,
-                            )
-                        },
-                        onPlaySeasonalCollection = { collection ->
-                            val deck = repo.seasonalDeck(selectedMode, collection, count = 5, filter = popularityFilter)
-                            screen = Screen.Play(
-                                deck = deck,
-                                startIndex = 0,
-                                initialResults = emptyList(),
-                                isDaily = false,
-                                issueNumber = null,
-                                dateIso = todayIso,
-                                title = "${collection.emoji} ${collection.title}",
                             )
                         },
                         onPlayJourney = { expedition ->

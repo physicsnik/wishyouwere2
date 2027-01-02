@@ -988,4 +988,163 @@ class GameLogicTest {
         // All 5 must be distinct
         assertEquals(5, deck.map { it.id }.toSet().size)
     }
+
+    @Test
+    fun testWikimediaBuildingAndLandscapePhotoFilter() {
+        // Rejects portraits, tourists, crowds, and events across title, categories, and description
+        assertFalse(
+            com.xx.wishyouwere.data.WikimediaPhotoFilter.evaluateCandidate(
+                title = "File:Tourist_posing_near_Eiffel_Tower.jpg",
+                categories = "Tourists in Paris|Eiffel Tower",
+            ).accepted,
+        )
+        assertFalse(
+            com.xx.wishyouwere.data.WikimediaPhotoFilter.evaluateCandidate(
+                title = "File:IMG_2041.jpg",
+                categories = "People of Vienna|Streets in Vienna",
+                description = "Two smiling women walking down the street",
+            ).accepted,
+        )
+        assertFalse(
+            com.xx.wishyouwere.data.WikimediaPhotoFilter.evaluateCandidate(
+                title = "File:Mayor_speech_in_Kyoto.jpg",
+                categories = "Politicians of Japan",
+            ).accepted,
+        )
+
+        // Accepts authentic buildings & landscapes and does NOT falsely block substring overlaps like Manhattan/Roman/Oman
+        val manhattan = com.xx.wishyouwere.data.WikimediaPhotoFilter.evaluateCandidate(
+            title = "File:Lower_Manhattan_skyline_from_Brooklyn_Bridge.jpg",
+            categories = "Skylines of New York City|Architecture of Manhattan",
+        )
+        assertTrue("Manhattan skyline must be accepted", manhattan.accepted)
+        assertTrue("Expected positive scenic match count", manhattan.scenicScoreCount >= 2)
+
+        val roman = com.xx.wishyouwere.data.WikimediaPhotoFilter.evaluateCandidate(
+            title = "File:Roman_Colosseum_sunset_view.jpg",
+            categories = "Ancient Roman architecture|Landscapes of Rome",
+        )
+        assertTrue("Roman Colosseum must be accepted", roman.accepted)
+        assertTrue(roman.scenicScoreCount >= 2)
+
+        val oman = com.xx.wishyouwere.data.WikimediaPhotoFilter.evaluateCandidate(
+            title = "File:Wadi_Shab_canyon_Oman_landscape.jpg",
+            categories = "Canyons of Oman|Landscapes of Oman",
+        )
+        assertTrue("Oman canyon landscape must be accepted", oman.accepted)
+        assertTrue(oman.scenicScoreCount >= 2)
+    }
+
+    @Test
+    fun testWikimediaUnrelatedObjectAndDestinationGroundingFilter() {
+        val romeCtx = com.xx.wishyouwere.data.WikimediaPhotoFilter.buildDestinationContext(
+            city = "Rome",
+            region = "Lazio",
+            country = "Italy",
+            searchQuery = "Colosseum Rome Italy ancient sunset",
+            themes = listOf("ruins", "historic"),
+        )
+
+        // Rejects unrelated objects, museum artifacts, vehicles, wildlife, flora close-ups, signs & interiors
+        assertFalse(
+            "Parked car should be rejected",
+            com.xx.wishyouwere.data.WikimediaPhotoFilter.evaluateCandidate(
+                title = "File:Fiat_500_car_parked_in_Rome.jpg",
+                categories = "Automobiles in Rome",
+                destinationContext = romeCtx,
+            ).accepted,
+        )
+        assertFalse(
+            "Museum pottery exhibit should be rejected",
+            com.xx.wishyouwere.data.WikimediaPhotoFilter.evaluateCandidate(
+                title = "File:Roman_pottery_vase_on_display.jpg",
+                categories = "Ceramics in the National Museum of Rome",
+                destinationContext = romeCtx,
+            ).accepted,
+        )
+        assertFalse(
+            "Pigeon / bird photo should be rejected",
+            com.xx.wishyouwere.data.WikimediaPhotoFilter.evaluateCandidate(
+                title = "File:Pigeon_sitting_on_bench_Rome.jpg",
+                categories = "Birds of Italy",
+                destinationContext = romeCtx,
+            ).accepted,
+        )
+        assertFalse(
+            "Close-up flower photo should be rejected",
+            com.xx.wishyouwere.data.WikimediaPhotoFilter.evaluateCandidate(
+                title = "File:Red_rose_flower_close_up_Rome.jpg",
+                categories = "Flora of Rome",
+                destinationContext = romeCtx,
+            ).accepted,
+        )
+        assertFalse(
+            "Street sign photo should be rejected",
+            com.xx.wishyouwere.data.WikimediaPhotoFilter.evaluateCandidate(
+                title = "File:Via_dei_Fori_Imperiali_street_sign.jpg",
+                categories = "Street signs in Rome",
+                destinationContext = romeCtx,
+            ).accepted,
+        )
+        assertFalse(
+            "Indoor interior detail should be rejected",
+            com.xx.wishyouwere.data.WikimediaPhotoFilter.evaluateCandidate(
+                title = "File:Interior_of_chapel_Rome.jpg",
+                categories = "Interiors of churches in Rome",
+                destinationContext = romeCtx,
+            ).accepted,
+        )
+
+        // Accepts landmark directly tied to destination and scores title + metadata destination grounding
+        val colosseum = com.xx.wishyouwere.data.WikimediaPhotoFilter.evaluateCandidate(
+            title = "File:Colosseum_in_Rome_sunset_view.jpg",
+            categories = "Colosseum|Architecture of Rome|Landscapes of Italy",
+            destinationContext = romeCtx,
+        )
+        assertTrue("Destination landmark must be accepted", colosseum.accepted)
+        assertTrue("Expected title destination match", colosseum.titleDestinationMatchCount >= 2)
+        assertTrue("Expected scenic score >= 2", colosseum.scenicScoreCount >= 2)
+        assertTrue("Expected country match", colosseum.countryMatch)
+
+        // Unrelated generic skyline from another place has zero destination match
+        val wrongCity = com.xx.wishyouwere.data.WikimediaPhotoFilter.evaluateCandidate(
+            title = "File:Modern_glass_tower_skyline.jpg",
+            categories = "Skyscrapers|Architecture",
+            destinationContext = romeCtx,
+        )
+        assertEquals(0, wrongCity.titleDestinationMatchCount)
+        assertEquals(0, wrongCity.metadataDestinationMatchCount)
+        assertFalse(wrongCity.countryMatch)
+
+        // Smart card-specific exemption: Lisbon Alfama tram allows "tram" for that card, while still blocking cars/food
+        val lisbonCtx = com.xx.wishyouwere.data.WikimediaPhotoFilter.buildDestinationContext(
+            city = "Lisbon",
+            region = "Alfama",
+            country = "Portugal",
+            searchQuery = "Alfama tram Lisbon yellow street",
+            themes = listOf("tram", "tiles", "coastal"),
+        )
+        val alfamaTram = com.xx.wishyouwere.data.WikimediaPhotoFilter.evaluateCandidate(
+            title = "File:Tram_28_Alfama_Lisbon_street_view.jpg",
+            categories = "Trams in Lisbon|Alfama|Architecture of Lisbon",
+            destinationContext = lisbonCtx,
+        )
+        assertTrue("Iconic Alfama tram must be allowed for Lisbon tram card", alfamaTram.accepted)
+        assertTrue(alfamaTram.titleDestinationMatchCount >= 2)
+
+        // Accent-insensitive destination matching: São Paulo matches Sao_Paulo
+        val spCtx = com.xx.wishyouwere.data.WikimediaPhotoFilter.buildDestinationContext(
+            city = "São Paulo",
+            region = "São Paulo",
+            country = "Brazil",
+            searchQuery = "Octavio Frias de Oliveira Bridge Sao Paulo Brazil",
+        )
+        val spBridge = com.xx.wishyouwere.data.WikimediaPhotoFilter.evaluateCandidate(
+            title = "File:Ponte_Octavio_Frias_de_Oliveira_Sao_Paulo_skyline.jpg",
+            categories = "Bridges in Sao Paulo|Skylines of Brazil",
+            destinationContext = spCtx,
+        )
+        assertTrue(spBridge.accepted)
+        assertTrue("Accent-normalized destination match expected", spBridge.titleDestinationMatchCount >= 2)
+    }
 }
