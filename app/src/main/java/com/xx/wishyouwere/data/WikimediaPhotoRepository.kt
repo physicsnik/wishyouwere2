@@ -771,14 +771,17 @@ class WikimediaPhotoRepository(private val context: Context) {
         val tier2 = combined.filter { it.metadataDestinationMatchCount > 0 && it.scenicMatchCount > 0 }
         // Tier 3: Directly tied to destination in primary search (clean of people & unrelated objects)
         val tier3 = combined.filter { it.metadataDestinationMatchCount > 0 && !it.fromGeoSearch }
-        // Last-resort fallback: confirmed multi-signal scenic shot from primary search matching the country
-        val fallback = combined.filter { !it.fromGeoSearch && it.scenicMatchCount >= 2 && it.countryMatch }
+        // Fallback 1: Confirmed scenic shot from primary search matching the country
+        val countryFallback = combined.filter { !it.fromGeoSearch && it.scenicMatchCount > 0 && it.countryMatch }
+        // Last resort (e.g., local-language Commons titles like Wien/Firenze/Praha): confirmed scenic shot from primary search
+        val localLanguageFallback = combined.filter { !it.fromGeoSearch && it.scenicMatchCount > 0 }
 
         val pool = when {
             tier1.size >= 3 -> tier1
             tier2.size >= 2 -> tier2
             tier3.isNotEmpty() -> tier3
-            else -> fallback
+            countryFallback.isNotEmpty() -> countryFallback
+            else -> localLanguageFallback
         }
         return pool.sortedBy { it.aspectScore }
     }
@@ -859,13 +862,6 @@ class WikimediaPhotoRepository(private val context: Context) {
             // Geosearch returns arbitrary nearby uploads (cars, plaques, flowers, random items):
             // only accept geosearch candidates that are BOTH directly tied to the destination AND confirmed scenic.
             if (fromGeoSearch && (eval.metadataDestinationMatchCount == 0 || eval.scenicScoreCount == 0)) {
-                continue
-            }
-            // Drop search results completely ungrounded to either destination or country
-            if (destinationContext.destinationTokens.isNotEmpty() &&
-                eval.metadataDestinationMatchCount == 0 &&
-                !eval.countryMatch
-            ) {
                 continue
             }
 
